@@ -79,7 +79,7 @@ const EXPORTA = [
   // exportar la tabla a Excel
   'serialExcel', 'ruedaDe', 'celdaExcel', 'hojaExcel', 'XL_PCT', 'XL_FECHA',
   // filtros de ON en Movimientos de FCI
-  'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings',
+  'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
 ];
 
 export async function cargar() {
@@ -139,6 +139,8 @@ export async function cargar() {
     linea(src, 'const MESES_CORTO='),
     linea(src, 'const RATING_OPTIONS ='),
     ...['mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings'].map(n => func(src, n)),
+    objeto(src, 'FCI_TICKER'),
+    ...['tickerFci', 'filtroTenencias'].map(n => func(src, n)),
     `export { ${EXPORTA.join(', ')}, YTC_DIAS_CORTO };`,
   ];
   const mod = partes.join('\n\n');

@@ -38,3 +38,17 @@ test('ordenRatings: de mejor a peor, lo desconocido y "Sin rating" al final', ()
   assert.deepEqual(B.ordenRatings(['A(arg)', 'Sin rating', 'AAA(arg)', 'BBB-(arg)', 'AA-(arg)', 'raro']),
     ['AAA(arg)', 'AA-(arg)', 'A(arg)', 'BBB-(arg)', 'raro', 'Sin rating']);
 });
+
+test('tickerFci: el ticker del nombre del activo, con los mal escritos corregidos', () => {
+  assert.equal(B.tickerFci('COR USD Cresud C51 (CS51O)'), 'CS51O');
+  assert.equal(B.tickerFci('COR USD Cresud S34 C50 CS50O)'), 'CS50O');
+  assert.equal(B.tickerFci('COR USD Plaza Logistica C6 (PZC6O)'), 'ZPC6O');
+  assert.equal(B.tickerFci('COR USD Codelco 01-08-27'), '');
+  assert.equal(B.tickerFci(null), '');
+});
+
+test('filtroTenencias: por ticker y, si el nombre viene mal, también por el activo', () => {
+  assert.equal(B.filtroTenencias('CS51O'), 'ticker=eq.CS51O');
+  assert.equal(decodeURIComponent(B.filtroTenencias('CS50O')),
+    'or=(ticker.eq.CS50O,activo.in.("COR USD Cresud S34 C50 CS50O)"))');
+});

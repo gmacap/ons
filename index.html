@@ -2281,6 +2281,25 @@ async function loadLastTraded(){
 // las ONs es la forma en O (YMCID → YMCIO); en los soberanos, el ticker sin sufijo (GD30).
 function canonTk(b){ return b.soberano ? b.ticker : b.ticker.slice(0,-1)+'O'; }
 
+// Las carteras de los FCI nombran cada activo "COR USD Emisor Clase (TICKER)". Estos vienen sin
+// el ticker o con el ticker mal escrito: sin esta tabla el bono no aparece en ningún fondo.
+const FCI_TICKER = {
+  'COR USD Cresud S34 C50 CS50O)': 'CS50O',
+  'COR USD BBVA Argentina C48 24-01-28': 'BF48O',
+  'COR USD-L MSU S12 14-11-32': 'MSSDO',
+  'COR USD Plaza Logistica C6 (PZC6O)': 'ZPC6O',
+};
+function tickerFci(activo){
+  if(FCI_TICKER[activo]) return FCI_TICKER[activo];
+  const m=/\(([^)]+)\)\s*$/.exec(activo||''); return m?m[1]:'';
+}
+// Filtro de fci_tenencias para un bono: por ticker y por los nombres corregidos arriba.
+function filtroTenencias(canon){
+  const mal=Object.keys(FCI_TICKER).filter(a=>FCI_TICKER[a]===canon);
+  if(!mal.length) return 'ticker=eq.'+encodeURIComponent(canon);
+  return 'or='+encodeURIComponent('(ticker.eq.'+canon+',activo.in.('+mal.map(a=>'"'+a+'"').join(',')+'))');
+}
+
 // Bono del catálogo por ticker (acepta la forma canónica en O de market_ops).
 let _bptMap=null, _bptSrc=null, _bptLen=-1;
 function bondPorTicker(tk){
@@ -2486,11 +2505,11 @@ async function cargarCirculacion(){
 async function topTenedoresFci(canon){
   const cfg=window.SUPABASE_CONFIG||{}, H=_sbHeaders(); if(!cfg.url||!H) return null;
   try{
-    const rf=await fetch(cfg.url+'/rest/v1/fci_tenencias?ticker=eq.'+encodeURIComponent(canon)
+    const rf=await fetch(cfg.url+'/rest/v1/fci_tenencias?'+filtroTenencias(canon)
       +'&select=fecha&order=fecha.desc&limit=1',{headers:H});
     const jf=rf.ok?await rf.json():[]; const fecha=jf[0]&&jf[0].fecha; if(!fecha) return null;
     const [rh,rd]=await Promise.all([
-      fetch(cfg.url+'/rest/v1/fci_tenencias?ticker=eq.'+encodeURIComponent(canon)
+      fetch(cfg.url+'/rest/v1/fci_tenencias?'+filtroTenencias(canon)
         +'&fecha=eq.'+fecha+'&select=gerente,monto',{headers:H}),
       fetch(cfg.url+'/rest/v1/fci_dolar?fecha=eq.'+fecha+'&select=venta&limit=1',{headers:H})
     ]);
@@ -9172,7 +9191,7 @@ window.FCI = (function(){
 
   // ── ONs de las calculadoras: match FCI activo (…(TICKER)) ↔ catálogo `bonds` por ticker ──
   const ON_TIPO='ON / Corporativo';
-  const tkOf   = a => { const m=/\(([^)]+)\)\s*$/.exec(a||''); return m?m[1]:''; };
+  const tkOf   = tickerFci;
   const normTk = t => t ? (t.slice(0,-1)+'O') : t;           // normaliza sufijo de settlement → …O
   const fmtVenc= v => { const p=String(v||'').slice(0,10).split('-'); return p.length===3?`${p[2]}/${p[1]}/${p[0]}`:v; };
   function calcMap(){   // {ticker|tickerNorm -> bono} desde el catálogo de calculadoras (vigentes)
@@ -9257,6 +9276,7 @@ window.FCI = (function(){
     // Un solo manejador para toda la lista (se vuelve a dibujar en cada clic)
     list.addEventListener('click', e=>{
       const t=e.target, d=t.dataset||{};
+      if(t.tagName!=='INPUT') e.preventDefault();   // el filtro está dentro de un <label>: el clic en el texto cerraba el panel
       if(d.a){ abiertos.has(d.a)?abiertos.delete(d.a):abiertos.add(d.a); rl(); return; }   // ▸ abre o cierra el año
       if(t.tagName==='SPAN' && d.m){ set.has(d.m)?set.delete(d.m):set.add(d.m); cambio(); return; }
       if(t.tagName==='SPAN' && d.t==='all'){ const est=estadoAnio(valores(),set); set.clear(); if(est!=='todo') valores().forEach(v=>set.add(v)); cambio(); return; }
