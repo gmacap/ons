@@ -40,7 +40,10 @@ header{position:sticky;top:0;z-index:200;background:var(--bg);border-bottom:1px 
 b,strong{font-weight:500;}
 .logo{font-family:var(--serif);font-size:18px;font-weight:300;letter-spacing:-.5px;display:flex;align-items:baseline;}
 .logo-prefix{color:var(--text2);}
-.logo-seg{color:var(--accent);font-style:italic;padding:0 2px;}
+.logo-seg{color:var(--text3);font-style:italic;padding:0 2px;text-decoration:none;transition:color .15s;}
+.logo-seg.active{color:var(--accent);}
+a.logo-seg:hover{color:var(--text2);}
+.logo-sep{color:var(--border2);font-size:var(--fs13);margin:0 1px;}
 .nav{position:sticky;top:50px;z-index:199;display:flex;height:35px;border-bottom:1px solid var(--border);padding:0 1.5rem;background:var(--bg);overflow-x:auto;overflow-y:hidden;}
 .nav-tab{padding:8px 16px;font-size:var(--fs11);font-family:var(--mono);color:var(--text3);cursor:pointer;border:none;border-bottom:2px solid transparent;background:none;transition:all .12s;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;}
 .nav-tab:hover{color:var(--text2);}
@@ -510,6 +513,20 @@ window.SUPABASE_CONFIG = {
 </head>
 <body>
 <script>
+// Preferencias que manda la dirección vieja (santosechezarreta5.github.io/dlk) al redirigir: el
+// navegador no las comparte entre direcciones. Sólo completan lo que acá todavía no está.
+(()=>{
+  if(!location.hash.startsWith('#prefs=')) return;
+  try{
+    if(new URL(document.referrer).origin==='https://santosechezarreta5.github.io'){
+      const p=JSON.parse(decodeURIComponent(location.hash.slice(7)));
+      ['bc_alerts','bonoscorp_cols','bonoscorp_ops_cols','bonoscorp_ui','byma_ops_rows_v1','curva_cfg_v1',
+       'lic_filtros','lic_prefs','tna_modo_v1','valrel_tab_v1'].forEach(k=>{
+        if(typeof p[k]==='string' && localStorage.getItem(k)===null) localStorage.setItem(k,p[k]); });
+    }
+  }catch(e){}
+  location.replace('https://gmacap.github.io/bonos-ar/#ons');
+})();
 // Tema y tamaño de letra, guardados con las mismas claves que bonosAR
 (()=>{ try{
   const t=localStorage.getItem('bonosAR_theme'); if(t==='mid'||t==='light') document.body.classList.add('theme-'+t);
@@ -529,7 +546,16 @@ window.SUPABASE_CONFIG = {
   <button type="button" onclick="document.body.classList.add('mn-dismissed')">Ver igual la versión completa</button>
 </div>
 <header>
-  <div class="logo"><span class="logo-prefix">bonos</span><span class="logo-seg">ONs</span></div>
+  <!-- Las tres secciones de bonosAR. ONs es esta página: dentro de bonosAR se abre en un marco
+       a pantalla completa y AR / USD le avisan a qué sección ir; suelta, son enlaces. -->
+  <div class="logo">
+    <span class="logo-prefix">bonos</span>
+    <a class="logo-seg" href="https://gmacap.github.io/bonos-ar/" onclick="return irASeccion('pesos')">AR</a>
+    <span class="logo-sep">·</span>
+    <a class="logo-seg" href="https://gmacap.github.io/bonos-ar/#usd" onclick="return irASeccion('usd')">USD</a>
+    <span class="logo-sep">·</span>
+    <span class="logo-seg active">ONs</span>
+  </div>
   <div class="hdr-r">
     <div class="pill"><div class="dot wait" id="sdot"></div><span id="stxt">Cargando…</span></div>
     <button class="hdr-btn btn-import" onclick="openImportModal()">Importar Excel</button>
@@ -560,6 +586,16 @@ window.SUPABASE_CONFIG = {
   <button class="nav-tab nav-admin" data-v="spread" onclick="OPS.selectView('spread')">Valor relativo</button>
   <button class="nav-tab" data-v="fci" onclick="OPS.selectView('fci')">Fondos</button>
 </nav>
+<script>
+// Mensajes con bonosAR cuando esta página está adentro: "ya se puede mostrar" y "andá a tal sección"
+const EN_BONOSAR = window.parent !== window;
+function irASeccion(s){
+  if(!EN_BONOSAR) return true;
+  window.parent.postMessage({ons:'ir', seccion:s}, '*');
+  return false;
+}
+if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
+</script>
 
 <!-- Modal Login Admin -->
 <div id="modal-login" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:500;align-items:center;justify-content:center">
