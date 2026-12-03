@@ -594,6 +594,24 @@ function irASeccion(s){
   window.parent.postMessage({ons:'ir', seccion:s}, '*');
   return false;
 }
+// Lo que pide bonosAR (ver "Datos para bonosAR"). Se escucha desde acá porque el primer pedido
+// llega antes de que cargue el resto de la página.
+let _pidioBonosAR = false;
+let DE_BONOSAR = {a3500:null, soberanos:[]};     // lo que manda bonosAR (ver soberanosNuevos y fetchFX)
+window.addEventListener('message', async e=>{
+  if(!EN_BONOSAR || e.source!==window.parent || !e.data) return;
+  if(e.data.ons==='datos'){ _pidioBonosAR=true; if(typeof mandarABonosAR==='function') mandarABonosAR(); }
+  if(e.data.ons==='comun'){
+    DE_BONOSAR={a3500:e.data.a3500||null, soberanos:Array.isArray(e.data.soberanos)?e.data.soberanos:[]};
+    if(typeof sumarSoberanos==='function') sumarSoberanos();
+  }
+  const pedido={historia:()=>historiaPrecios(e.data.tickers), rueda:()=>curvaDeRueda(e.data.fecha)}[e.data.ons];
+  if(pedido){
+    const r={ons:e.data.ons, id:e.data.id};
+    try{ r.datos=await pedido(); }catch(x){ r.error=x.message; }
+    window.parent.postMessage(r, '*');
+  }
+});
 if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
 </script>
 
@@ -1967,17 +1985,34 @@ const SOBERANOS = (()=>{
       .map(([ticker, isin, fecha_emision, venc]) => ({ticker, ...AR, isin, moneda:'DL', fecha_emision,
         fecha_inicio_int:venc, venc, cupon:0, periodicidad:0, amortSched:[{fecha:venc, pct:100}]})),
   ];
-  const hoy = new Date(); hoy.setHours(12,0,0,0);
-  return lista.map(o => {
-    const amortSched = o.amortSched || [];
-    return {emisor:'Tesoro Nacional', sector:'Soberano', tipo_cupon:'fijo', base_dias:'30_360',
-      devengo:'teorico', callable:'No', moneda:'USD', valor_residual:1, callSched:[], soberano:true,
-      ...o,
-      // La tasa que rige hoy, para mostrar; el cronograma usa cuponSched (ver cuponDe).
-      cupon: o.cuponSched ? Math.round(tasaCupon(o.cuponSched)(hoy)*1e6)/1e4 : o.cupon,
-      amort: amortSched.length ? 'cuotas' : 'bullet', amortSched};
-  });
+  return lista.map(fichaSoberano);
 })();
+function fichaSoberano(o){
+  const hoy = new Date(); hoy.setHours(12,0,0,0);
+  const amortSched = o.amortSched || [];
+  return {emisor:'Tesoro Nacional', sector:'Soberano', tipo_cupon:'fijo', base_dias:'30_360',
+    devengo:'teorico', callable:'No', moneda:'USD', valor_residual:1, callSched:[], soberano:true,
+    ...o,
+    // La tasa que rige hoy, para mostrar; el cronograma usa cuponSched (ver cuponDe).
+    cupon: o.cuponSched ? Math.round(tasaCupon(o.cuponSched)(hoy)*1e6)/1e4 : o.cupon,
+    amort: amortSched.length ? 'cuotas' : 'bullet', amortSched};
+}
+// Los bonos y letras del Tesoro que están en bonosAR y todavía no en SOBERANOS. Así los nuevos
+// aparecen solos: se cargan una vez, allá.
+function soberanosNuevos(lista){
+  const ya = new Set(SOBERANOS.map(b => b.ticker));
+  return lista.filter(o => o && o.ticker && o.vto && !ya.has(o.ticker)).map(o => fichaSoberano({
+    ticker:o.ticker, leg:o.ny ? 'Nueva York' : 'Argentina', jur:o.ny ? 'Estados Unidos' : 'Argentina',
+    fecha_emision:o.emision, venc:o.vto,
+    ...(o.dl ? {moneda:'DL', fecha_inicio_int:o.vto, cupon:0, periodicidad:0, amortSched:[{fecha:o.vto, pct:100}]}
+             : {fecha_inicio_int:o.primero || undefined, cupon:o.cupon, periodicidad:o.meses})}));
+}
+async function sumarSoberanos(){
+  if(!bonds.length || soberanosNuevos(DE_BONOSAR.soberanos).every(s => bonds.some(b => b.ticker===s.ticker)
+     || new Date(s.venc+'T12:00:00') < new Date())) return;
+  await reloadCatalog({preserveRuntime:true});
+  render();
+}
 
 // ── User bond registry — tickers agregados manualmente (permanente, independiente de BASE_META)
 const LS_USER_BONDS = 'bonoscorp_user_bonds_v1';
@@ -2016,7 +2051,7 @@ async function reloadCatalog(opts){
   }
   const catalog = await Catalog.loadAll();
   const today = new Date(); today.setHours(0,0,0,0);
-  bonds = catalog.concat(SOBERANOS)          // los soberanos no están en Supabase (ver SOBERANOS)
+  bonds = catalog.concat(SOBERANOS, soberanosNuevos(DE_BONOSAR.soberanos))   // no están en Supabase (ver SOBERANOS)
     .map(m => ({
       ticker: m.ticker, ...m,
       amortSched: Array.isArray(m.amortSched) ? m.amortSched.map(a=>({...a})) : [],
@@ -2184,6 +2219,7 @@ function buildCFEntry(b, sig){
   const amortSchedD=hasAmortSched
     ? b.amortSched.map(a=>({fecha:new Date(a.fecha+'T12:00:00'),pct:a.pct}))
     : [{fecha:vd,pct:100}];
+  e.args=[emD,iiD,vd,cuponDe(b),per,baseD,amortSchedD,b.devengo];   // para rearmarlo entero (flujosDe)
   // Cronograma a vencimiento (YTM): se arma para TODO bono con cupón (o que amortiza). Los cupón-0
   // bullet usan la rama ZC exacta de recalcTIR/calcTIRForPrice (si no, daban TIR disparatadas).
   if(hasAmortSched || b.cupon>0){
@@ -2225,6 +2261,11 @@ function cfEntry(b){
 // rebuildHolidaySet() toca HOLIDAY_SET y _CF_EPOCH, que son `let` declarados arriba:
 // llamarlo antes daba "Cannot access 'HOLIDAY_SET' before initialization" (TDZ).
 rebuildHolidaySet();
+
+// El cierre de la rueda anterior, desde el último precio y su variación del día.
+function cierrePrevio(ultimo, variacion){
+  return ultimo>0 && variacion!=null && variacion>-100 ? +(ultimo/(1+variacion/100)).toFixed(4) : null;
+}
 
 async function fetchAll(){
   setS('wait','Actualizando…');
@@ -2292,6 +2333,7 @@ async function fetchAll(){
         const vp=pn(it.pct_change);
         if(lastTrade!=null&&lastTrade>0){ b.precio=lastTrade; b.priceSrc=pn(it.q_op)>0?'trade':'close'; }
         else { b.precio=null; b.priceSrc='noOp'; }
+        b.previo=cierrePrevio(cN,vp);
         b.vp=vp; b.marketVp=vp; b.marketPrecio=b.precio; b.precio_ars=b.precio;
         const a3500Mid=(FX.a3500Bid&&FX.a3500Ask)?(FX.a3500Bid+FX.a3500Ask)/2:(FX.a3500Bid||FX.a3500Ask||null);
         b.precio_usd_eq = (b.precio!=null&&a3500Mid) ? parseFloat((b.precio/a3500Mid).toFixed(4)) : null;
@@ -2327,6 +2369,7 @@ async function fetchAll(){
         b.precio_usd_eq = pMEP; // ya en USD, sin conversión
         b.priceSrc = pMEP ? 'trade' : 'noOp';
         b.vp = itD ? pn(itD.pct_change) : null;
+        b.previo = itD ? cierrePrevio(pv(itD.c),b.vp) : null;
         b.marketVp=b.vp; b.marketPrecio=b.precio;
         b.open=null;
         if(b.precio_usd_eq!=null&&b.precio_usd_eq>0){
@@ -2350,6 +2393,7 @@ async function fetchAll(){
     if(ACTIVE_TK&&!manualPrecio){const ab=bonds.find(b=>b.ticker===ACTIVE_TK);if(ab&&ab.precio)document.getElementById('inp-precio').value=ab.precio.toFixed(0);}
     try{ await loadLastTraded(); applyLastTradedFallback(); }catch(e){ console.error('[lastTraded]',e); }
     render();
+    mandarABonosAR();
     if(typeof updateDLEquiv==='function') updateDLEquiv();
     try{ evaluateAlerts(); }catch(e){ console.error('[evaluateAlerts]',e); }
   }catch(e){
@@ -2360,6 +2404,93 @@ async function fetchAll(){
   }
 }
 
+// ── Datos para bonosAR ──────────────────────────────────────────────────────
+// Cuando esta página está dentro de bonosAR, su Cartera, su Riesgo y sus curvas usan las ONs con
+// los precios y los cálculos de acá. bonosAR pide por mensaje y esto contesta:
+//   {ons:'datos'}                    los bonos, ahora y en cada actualización de precios
+//   {ons:'historia', id, tickers}    el precio de cada rueda de esos bonos
+//   {ons:'rueda', id, fecha}         el precio, la TIR y la duration de las que operaron ese día
+
+// Todos los pagos de un bono desde la emisión, cada 100 de VN: [fecha, monto]
+function flujosDe(b){
+  const e=cfEntry(b);
+  if(!e || !e.args) return [];
+  if(!e.cf) return [[b.venc, 100]];                           // cupón cero
+  return buildSchedule(...e.args).map(x=>[dkey(x.fecha), +x.total.toFixed(6)]);
+}
+
+// TIR y duration modificada de un bono comprado en una rueda a ese precio en dólares. La
+// duration va con la convención de bonosAR: Macaulay / (1 + TIR / cupones por año).
+function tasasAl(b, precio, fecha){
+  const cf=applySettlement(flujosDe(b).map(([f,total])=>({fecha:new Date(f+'T12:00:00'), total})),
+                           nextBusinessDay(new Date(fecha+'T12:00:00'))).filter(x=>x.dias>0);
+  const tir=precio>0 ? calcTIR(cf,precio) : null;
+  if(tir==null) return null;
+  const mac=cf.reduce((s,x)=>s+x.dias/365*x.total/Math.pow(1+tir/100,x.dias/365),0)/precio;
+  const per=b.periodicidad??6;
+  return {tir, md:+(mac/(1+tir/100*(per>0?per/12:1))).toFixed(2)};
+}
+
+// Lo que bonosAR necesita de un bono. El precio va en la moneda en que se lo sigue: dólar MEP, o
+// pesos si es dollar linked; la TIR siempre es en dólares.
+function datosParaBonosAR(b){
+  const t=b.precio>0 ? tasasAl(b, b.precio_usd_eq, dkey(new Date())) : null;
+  return {ticker:canonTk(b), emisor:b.emisor, dl:b.moneda==='DL', leg:b.leg, jur:b.jur, sector:getSector(b),
+          rating:getRating(b), callable:b.callable==='Si', vto:b.venc, precio:b.precio>0?b.precio:null,
+          tir:b.precio>0 && b.tir!=null ? b.tir : null, md:t?t.md:null, previo:b.previo||null, flujos:flujosDe(b),
+          // Con mercado hoy: dos puntas cerca o, sin puntas, con operaciones
+          mercado:b.bid>0 && b.ask>0 ? b.ask/b.bid<=1.03 : b.vol>0,
+          origen:b.manualOverride?'manual':b.priceSrc, fecha:b.priceSrc==='hist' && !b.manualOverride ? b.histDate : null};
+}
+function mandarABonosAR(){
+  if(!_pidioBonosAR || !bonds.some(b=>b.loaded)) return;
+  const lista=[];
+  bonds.forEach(b=>{ if(b.soberano) return; try{ lista.push(datosParaBonosAR(b)); }catch(e){ console.warn('[bonosAR]', b.ticker, e.message); } });
+  window.parent.postMessage({ons:'datos', bonos:lista}, '*');
+}
+
+// El precio de una rueda: el promedio de lo operado a 24 horas, ponderado por monto; si ese día
+// sólo operó en contado inmediato, el de contado. Sólo con lo del libro de BYMA: las bilaterales
+// traen precios fuera de mercado (YMCXO, 27/07/2026: 108,7 contra 114,5) que parecerían riesgo.
+function precioPorRueda(ops){
+  const dia={};
+  ops.forEach(o=>{ const d=(dia[o.fecha]=dia[o.fecha]||{h24:[],ci:[]}); d[o.settlement==='24HS'?'h24':'ci'].push(o); });
+  return Object.keys(dia).sort().map(f=>{
+    const p=promedioOperado(dia[f].h24.length?dia[f].h24:dia[f].ci, ()=>null);
+    return p ? [f, +p.vwap.toFixed(4)] : null;
+  }).filter(Boolean);
+}
+async function operacionesDe(filtro){
+  const cfg=window.SUPABASE_CONFIG||{}, H=_sbHeaders(), ops=[];
+  if(!cfg.url||!H) throw new Error('sin conexión con la base de ONs');
+  const url=cfg.url+'/rest/v1/market_ops?'+filtro+'&outlier=eq.false&fuente=eq.'+encodeURIComponent('BYMA Mercado')
+    +'&select=ticker,fecha,settlement,precio,monto&order=ticker.asc,fecha.asc,precio.asc,monto.asc';
+  for(let desde=0;;desde+=1000){
+    const r=await fetch(url,{headers:{...H, Range:desde+'-'+(desde+999), 'Range-Unit':'items'}});
+    if(!r.ok) throw new Error('market_ops '+r.status);
+    const j=await r.json(); ops.push(...j);
+    if(j.length<1000) return ops;
+  }
+}
+async function historiaPrecios(tickers){
+  const out={};
+  for(const tk of tickers){
+    const b=bondPorTicker(tk); if(!b) continue;
+    out[tk]=precioPorRueda(await operacionesDe('ticker=eq.'+encodeURIComponent(canonTk(b))
+      +'&moneda=eq.'+encodeURIComponent(b.moneda==='DL'?'ARS':'USD MEP')));
+  }
+  return out;
+}
+async function curvaDeRueda(fecha){
+  const por={};
+  (await operacionesDe('fecha=eq.'+encodeURIComponent(fecha)+'&moneda=eq.'+encodeURIComponent('USD MEP')))
+    .forEach(o=>(por[o.ticker]=por[o.ticker]||[]).push(o));
+  return Object.keys(por).map(tk=>{
+    const b=bondPorTicker(tk), p=precioPorRueda(por[tk])[0];
+    const t=b && b.moneda!=='DL' && !b.soberano && p ? tasasAl(b,p[1],fecha) : null;
+    return t ? {ticker:tk, precio:p[1], ...t} : null;
+  }).filter(Boolean);
+}
 // ── Último operado (Supabase market_ops) para bonos sin bid/offer ───────────
 // Para cada bono sin cotización en vivo, usa el ÚLTIMO precio operado del historial
 // y su TIR/TNA YA guardada (calculada con el FX y settlement del día de la op).
@@ -2786,13 +2917,13 @@ async function _fetchA3500(){
 // ── FX: MEP / Cable / Canje via AL30 ────────────────────────────────────────
 async function fetchFX(){
   try{
-    // ── 1) A3500 y precios de data912, EN PARALELO.
+    // ── 1) A3500 (dentro de bonosAR, el mismo que usa bonosAR) y precios de data912, EN PARALELO.
     // El A3500 va por el MAE, que tarda ~2s en contestar, y los bonos no
     // dependen de el: encadenarlos le sumaba esa espera a cada refresco.
     // El valor del A3500 se asigna igual a bid y ask, porque es un numero unico
     // y el resto del calculo ya trabaja con el punto medio de ambos.
     const [_a3500, raw] = await Promise.all([
-      _fetchA3500(),
+      DE_BONOSAR.a3500 ? {valor:DE_BONOSAR.a3500.valor, meta:{tipo:DE_BONOSAR.a3500.fuente}} : _fetchA3500(),
       fetch(`${DATA912}/arg_bonds`).then(r=>r.json()).catch(()=>null),
     ]);
     let a3500Bid = _a3500.valor, a3500Ask = _a3500.valor;

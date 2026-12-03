@@ -54,6 +54,7 @@ ycActivos · marcaSVG · esPuntoSano
 | **soberanos** ([soberanos.test.mjs](soberanos.test.mjs)) | cupones step-up (cada tasa rige desde su fecha, sobre el capital que queda), cuotas iguales que suman 100, ley y jurisdicción de cada familia, AN29 semestral y AO mensuales. Los flujos coinciden con los de MAE |
 | **curva TIR vs duration** ([curva.test.mjs](curva.test.mjs)) | el ajuste Nelson-Siegel recupera una curva conocida, un bono que se aparta no la mueve (ajuste robusto), la joroba solo se usa si se gana el lugar y con pocos bonos la curva es monótona, no se extrapola fuera del tramo con bonos, spread contra el soberano de la misma legislación, grupos combinados, hasta 5 curvas con colores que no cambian al filtrar ni al prender y apagar grupos |
 | **base de la TNA** ([tna.test.mjs](tna.test.mjs)) | "según cupón" da lo mismo que antes del selector, 180/360 y 90/360 igualan frecuencias, plazo remanente = [(1+TIR)^(d/365) − 1] × 365/d, y cada base es su propia inversa (TNA → TIR → TNA) |
+| **datos con bonosAR** ([bonosar.test.mjs](bonosar.test.mjs)) | precio de cada rueda (promedio a 24 horas, contado sólo si no hubo), TIR y duration de una rueda pasada con los flujos que faltaban ese día, cierre anterior, y los bonos del Tesoro que se cargan en bonosAR |
 
 ## Si un test falla
 

@@ -80,6 +80,8 @@ const EXPORTA = [
   'serialExcel', 'ruedaDe', 'celdaExcel', 'hojaExcel', 'XL_PCT', 'XL_FECHA',
   // filtros de ON en Movimientos de FCI
   'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
+  // datos para bonosAR y de bonosAR
+  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos',
 ];
 
 export async function cargar() {
@@ -102,6 +104,8 @@ export async function cargar() {
     func(src, 'tasaCupon'),
     func(src, 'cuponDe'),
     constante(src, 'SOBERANOS'),
+    func(src, 'fichaSoberano'),
+    func(src, 'soberanosNuevos'),
     func(src, 'buildSchedule'),
     linea(src, 'const YC_COL'),
     objeto(src, 'YC_SOB'),
@@ -141,6 +145,9 @@ export async function cargar() {
     ...['mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings'].map(n => func(src, n)),
     objeto(src, 'FCI_TICKER'),
     ...['tickerFci', 'filtroTenencias'].map(n => func(src, n)),
+    // flujosDe arma el cronograma desde la ficha y el caché; acá alcanza con los flujos puestos a mano.
+    'function flujosDe(b){ return b._flujos; }',
+    ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio'].map(n => func(src, n)),
     `export { ${EXPORTA.join(', ')}, YTC_DIAS_CORTO };`,
   ];
   const mod = partes.join('\n\n');
