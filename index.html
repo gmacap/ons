@@ -1923,10 +1923,11 @@ function setLetra(l){
   try{ localStorage.setItem('bonosAR_letra',l); }catch(e){}
   pintarBotonesTema();
 }
-// Si el tema se cambia en otra pestaña (o en bonosAR, cuando compartan dirección), se copia acá
+// Si el tema o la letra se cambian en bonosAR o en otra pestaña, se copian acá. Vale lo guardado
+// ahora y no lo que trae el aviso, que puede ser viejo: guardarlo de nuevo lo devolvería allá.
 window.addEventListener('storage', e=>{
-  if(e.key==='bonosAR_theme') setTheme(e.newValue||'dark');
-  if(e.key==='bonosAR_letra') setLetra(e.newValue||'normal');
+  if(e.key==='bonosAR_theme') setTheme(localStorage.getItem(e.key)||'dark');
+  if(e.key==='bonosAR_letra') setLetra(localStorage.getItem(e.key)||'normal');
 });
 if(window.Chart){ Chart.defaults.font.family="'DM Mono',monospace"; Chart.defaults.color=temaVar('--text3'); }
 pintarBotonesTema();
