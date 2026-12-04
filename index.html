@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>bonosONs</title>
+<script>
+// Esta página es la sección ONs de bonosAR, que la abre en un marco debajo de sus barras (?marco).
+// Abierta suelta, va para allá; con ?sola se queda acá, con encabezado propio.
+if(window.parent!==window){ if(/[?&]marco\b/.test(location.search)) document.documentElement.classList.add('en-bonosar'); }
+else if(location.hostname==='gmacap.github.io' && !/[?&]sola\b/.test(location.search)) location.replace('https://gmacap.github.io/bonos-ar/#ons');
+</script>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tema.css">
 <style>
@@ -37,6 +43,9 @@ tr.manual-row .price-display{color:var(--warn);font-weight:500;}
 *{margin:0;padding:0;box-sizing:border-box;}
 body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:var(--fs13);min-height:100vh;overflow-x:hidden;padding-bottom:var(--alto-pie);}
 header{position:sticky;top:0;z-index:200;background:var(--bg);border-bottom:1px solid var(--border);padding:0 1.5rem;height:50px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+/* Adentro de bonosAR, el encabezado, las solapas, los tipos de cambio y los feriados son los de allá */
+:root.en-bonosar{--alto-barras:0px;}
+.en-bonosar :is(body>header,#nav-on,.hero,.fx-panel,.ptab[data-tab=feriados]){display:none;}
 b,strong{font-weight:500;}
 .logo{font-family:var(--serif);font-size:18px;font-weight:300;letter-spacing:-.5px;display:flex;align-items:baseline;}
 .logo-prefix{color:var(--text2);}
@@ -546,8 +555,7 @@ window.SUPABASE_CONFIG = {
   <button type="button" onclick="document.body.classList.add('mn-dismissed')">Ver igual la versión completa</button>
 </div>
 <header>
-  <!-- Las tres secciones de bonosAR. ONs es esta página: dentro de bonosAR se abre en un marco
-       a pantalla completa y AR / USD le avisan a qué sección ir; suelta, son enlaces. -->
+  <!-- Las tres secciones de bonosAR. ONs es esta página. -->
   <div class="logo">
     <span class="logo-prefix">bonos</span>
     <a class="logo-seg" href="https://gmacap.github.io/bonos-ar/" onclick="return irASeccion('pesos')">AR</a>
@@ -587,27 +595,39 @@ window.SUPABASE_CONFIG = {
   <button class="nav-tab" data-v="fci" onclick="OPS.selectView('fci')">Fondos</button>
 </nav>
 <script>
-// Mensajes con bonosAR cuando esta página está adentro: "ya se puede mostrar" y "andá a tal sección"
+// Mensajes con bonosAR cuando esta página está adentro. De acá salen «ya se puede mostrar», la
+// vista abierta y las herramientas (ver avisarEstado) y los datos que pide (ver "Datos para
+// bonosAR"); de allá llegan la vista que se elige, el botón que se toca y lo que es común a las
+// dos páginas. Se escucha desde acá porque los primeros llegan antes de que cargue el resto.
 const EN_BONOSAR = window.parent !== window;
-function irASeccion(s){
+function irASeccion(s){                          // para un bonosAR viejo, que abre esta página sin ?marco
   if(!EN_BONOSAR) return true;
   window.parent.postMessage({ons:'ir', seccion:s}, '*');
   return false;
 }
-// Lo que pide bonosAR (ver "Datos para bonosAR"). Se escucha desde acá porque el primer pedido
-// llega antes de que cargue el resto de la página.
 let _pidioBonosAR = false;
-let DE_BONOSAR = {a3500:null, soberanos:[]};     // lo que manda bonosAR (ver soberanosNuevos y fetchFX)
+// a3500 {valor, fuente} · soberanos que esta página no tiene · liq, la fecha de liquidación ·
+// feriados · dolar, el de Proyecciones: [fecha, valor] (ver aplicarBonosAR)
+let DE_BONOSAR = {a3500:null, soberanos:[], liq:null, feriados:[], dolar:[]};
 window.addEventListener('message', async e=>{
   if(!EN_BONOSAR || e.source!==window.parent || !e.data) return;
-  if(e.data.ons==='datos'){ _pidioBonosAR=true; if(typeof mandarABonosAR==='function') mandarABonosAR(); }
-  if(e.data.ons==='comun'){
-    DE_BONOSAR={a3500:e.data.a3500||null, soberanos:Array.isArray(e.data.soberanos)?e.data.soberanos:[]};
-    if(typeof sumarSoberanos==='function') sumarSoberanos();
+  const d=e.data, lista=x=>Array.isArray(x)?x:[];
+  if(d.ons==='datos'){ _pidioBonosAR=true; if(typeof mandarABonosAR==='function') mandarABonosAR(); }
+  if(d.ons==='comun'){
+    DE_BONOSAR={a3500:d.a3500||null, soberanos:lista(d.soberanos), liq:d.liq||null, feriados:lista(d.feriados), dolar:lista(d.dolar)};
+    if(typeof aplicarBonosAR==='function') aplicarBonosAR();
   }
-  const pedido={historia:()=>historiaPrecios(e.data.tickers), rueda:()=>curvaDeRueda(e.data.fecha)}[e.data.ons];
+  if(d.ons==='vista'){
+    const ir=()=>OPS.selectView(d.vista);
+    document.readyState==='complete' ? ir() : window.addEventListener('load', ir);
+  }
+  if(d.ons==='boton') document.querySelectorAll('header .hdr-btn')[d.i].click();
+  const pedido={historia:()=>historiaPrecios(d.tickers), rueda:()=>curvaDeRueda(d.fecha),
+    // Escribe en la base con la sesión de acá: sólo si lo pide bonosAR, que está en esta misma dirección
+    feriado:async()=>{ const err=e.origin===location.origin ? await guardarFeriado(d.fecha,d.alta) : 'origen desconocido';
+                       if(err) throw new Error(err); return true; }}[d.ons];
   if(pedido){
-    const r={ons:e.data.ons, id:e.data.id};
+    const r={ons:d.ons, id:d.id};
     try{ r.datos=await pedido(); }catch(x){ r.error=x.message; }
     window.parent.postMessage(r, '*');
   }
@@ -2007,11 +2027,43 @@ function soberanosNuevos(lista){
     ...(o.dl ? {moneda:'DL', fecha_inicio_int:o.vto, cupon:0, periodicidad:0, amortSched:[{fecha:o.vto, pct:100}]}
              : {fecha_inicio_int:o.primero || undefined, cupon:o.cupon, periodicidad:o.meses})}));
 }
-async function sumarSoberanos(){
-  if(!bonds.length || soberanosNuevos(DE_BONOSAR.soberanos).every(s => bonds.some(b => b.ticker===s.ticker)
-     || new Date(s.venc+'T12:00:00') < new Date())) return;
-  await reloadCatalog({preserveRuntime:true});
-  render();
+// Llegó lo común con bonosAR: se recalcula sólo si algo cambió. Antes de la primera carga de
+// bonos no hay nada que recalcular.
+let _comunPrevio = '';
+async function aplicarBonosAR(){
+  const d=DE_BONOSAR, k=JSON.stringify([d.liq, d.feriados, d.dolar, d.a3500]), cambio=k!==_comunPrevio;
+  _comunPrevio=k;
+  if(cambio) rebuildHolidaySet();
+  if(!bonds.length) return;
+  const faltan=soberanosNuevos(d.soberanos).some(s => !bonds.some(b => b.ticker===s.ticker)
+                                                   && new Date(s.venc+'T12:00:00') >= new Date());
+  if(faltan) await reloadCatalog({preserveRuntime:true});
+  if(cambio){
+    if(d.a3500 && FX.a3500Bid!==d.a3500.valor){ FX.a3500Bid=FX.a3500Ask=d.a3500.valor; refreshAfterA3500Change(); }
+    recalcularBonos();
+  }else if(faltan) render();
+}
+
+// El dólar que proyecta bonosAR para una fecha. Entre dos puntos crece a ritmo diario constante y
+// después del último sigue con el último ritmo.
+function dolarProy(f){
+  const p=DE_BONOSAR.dolar, dias=(a,b)=>(Date.parse(b)-Date.parse(a))/864e5;
+  let i=p.findIndex(x=>x[0]>=f);
+  if(i<0) i=p.length-1;
+  if(i===0) return p[0][1];
+  const a=p[i-1], b=p[i];
+  return a[1]*Math.pow(b[1]/a[1], dias(a[0],f)/dias(a[0],b[0]));
+}
+// La TIR en pesos de un dollar linked: cada pago, al dólar proyectado de su fecha. Los `flujos`
+// van en dólares con sus días desde la liquidación; el precio, en pesos.
+function tirEnPesos(flujos, precio){
+  if(!DE_BONOSAR.dolar.length || !(precio>0)) return null;
+  return calcTIR(flujos.map(x=>({dias:x.dias, total:x.total*dolarProy(dkey(x.fecha))})), precio);
+}
+function tirPesosDe(b){
+  const e=b.moneda==='DL' && b.priceSrc!=='hist' ? cfEntry(b) : null;   // un precio de otro día no sirve con el dólar de hoy
+  if(!e || e.expired) return null;
+  return tirEnPesos(e.cf || applySettlement([{fecha:adjustDate(b.venc), total:100}], e.sett), b.precio_ars);
 }
 
 // ── User bond registry — tickers agregados manualmente (permanente, independiente de BASE_META)
@@ -2154,7 +2206,7 @@ function dkey(dt){
 }
 let HOLIDAY_SET = new Set();
 function rebuildHolidaySet(){
-  HOLIDAY_SET = new Set(HOLIDAYS.map(dkey));
+  HOLIDAY_SET = new Set([...HOLIDAYS.map(dkey), ...DE_BONOSAR.feriados]);
   _CF_EPOCH++;                      // los cronogramas cacheados dependen de los feriados
 }
 function isHoliday(dt){
@@ -2192,12 +2244,19 @@ function bondCFSig(b){
   const cp = Array.isArray(b.cuponSched) ? b.cuponSched.map(s=>s.desde+':'+s.tasa).join('|') : b.cupon;
   return [b.venc, b.fecha_emision||'', b.fecha_inicio_int||'', cp, b.periodicidad,
           b.base_dias||'', b.devengo||'', b.amort||'', am, cs,
-          _CF_EPOCH, TNA_MODO, dkey(new Date())].join('~');
+          _CF_EPOCH, TNA_MODO, DE_BONOSAR.liq||dkey(new Date())].join('~');
+}
+
+// Liquidación con la que se calcula todo: la de la barra de bonosAR y, suelta, el hábil siguiente
+function liquidacion(){
+  if(DE_BONOSAR.liq) return new Date(DE_BONOSAR.liq+'T00:00:00');
+  const hoy=new Date(); hoy.setHours(0,0,0,0);
+  return nextBusinessDay(hoy);
 }
 
 function buildCFEntry(b, sig){
   const today=new Date(); today.setHours(0,0,0,0);
-  const sett=nextBusinessDay(today);                    // T+1
+  const sett=liquidacion();
   const vd=new Date(b.venc+'T12:00:00');
   const per=b.periodicidad??6;
   const e={ sig, sett, vd, per,
@@ -2410,6 +2469,7 @@ async function fetchAll(){
 //   {ons:'datos'}                    los bonos, ahora y en cada actualización de precios
 //   {ons:'historia', id, tickers}    el precio de cada rueda de esos bonos
 //   {ons:'rueda', id, fecha}         el precio, la TIR y la duration de las que operaron ese día
+//   {ons:'feriado', id, fecha, alta} agrega o saca un feriado de la base
 
 // Todos los pagos de un bono desde la emisión, cada 100 de VN: [fecha, monto]
 function flujosDe(b){
@@ -2447,6 +2507,60 @@ function mandarABonosAR(){
   const lista=[];
   bonds.forEach(b=>{ if(b.soberano) return; try{ lista.push(datosParaBonosAR(b)); }catch(e){ console.warn('[bonosAR]', b.ticker, e.message); } });
   window.parent.postMessage({ons:'datos', bonos:lista}, '*');
+}
+
+// Lo que suman las ONs al calendario de bonosAR: por día, un evento con las que pagan y otro con
+// las que se licitan en el MAE (ONs y provincias; las del Tesoro ya están allá).
+function agendaONs(bonos, lics, desde, hasta){
+  const ev=[], porDia={}, dia=f=>(porDia[f]=porDia[f]||{vencen:[], pagan:[], lic:[]});
+  bonos.forEach(b=>flujosDe(b).forEach(([x],i,fl)=>{
+    const f=dkey(adjustDate(x));
+    if(f>=desde && f<=hasta) dia(f)[i===fl.length-1 ? 'vencen' : 'pagan'].push(canonTk(b));
+  }));
+  lics.forEach(l=>{ const f=licFechaAR(l.inicio).dia; if(f>=desde && f<=hasta) dia(f).lic.push(licCorto(l.titulo)); });
+  Object.keys(porDia).sort().forEach(fecha=>{
+    const {vencen, pagan, lic}=porDia[fecha], n=vencen.length+pagan.length;
+    if(n) ev.push({fecha, tipo:'pago_on', corto:n>3 ? 'Pagan '+n+' ONs' : (n>1 ? 'Pagan ' : 'Paga ')+[...vencen, ...pagan].join(' · '),
+      titulo:n>1 ? 'Pagan '+n+' ONs' : 'Paga 1 ON',
+      desc:[vencen.length && 'Vence'+(vencen.length>1?'n':'')+': '+vencen.join(', '), pagan.length && 'Renta o amortización: '+pagan.join(', ')].filter(Boolean).join(' · ')});
+    if(lic.length) ev.push({fecha, tipo:'lic_on', corto:lic.length>2 ? 'MAE: '+lic.length+' licitaciones' : 'MAE: '+lic.join(' · '),
+      titulo:lic.join(' · ')});
+  });
+  return ev;
+}
+async function mandarAgenda(){
+  if(!EN_BONOSAR) return;
+  const hoy=new Date(), mes=n=>dkey(new Date(hoy.getFullYear(), hoy.getMonth()+n, 1)), desde=mes(-1), hasta=mes(13);
+  let lics=[];
+  try{
+    const r=await fetch((window.SUPABASE_CONFIG||{}).url+'/rest/v1/licitaciones?select=inicio,titulo&categoria=in.(on,provincia)'
+      +'&estado=neq.cancelada&order=inicio&inicio=gte.'+desde, {headers:_sbHeaders()||{}});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    lics=await r.json();
+  }catch(e){ console.warn('[bonosAR] licitaciones:', e.message); }
+  window.parent.postMessage({ons:'agenda', eventos:agendaONs(bonds.filter(b=>!b.soberano), lics, desde, hasta)}, '*');
+}
+
+// La vista abierta, el estado de los precios y los botones del encabezado, que adentro de bonosAR
+// no se ve: los muestra allá, en su barra.
+let _estadoPrevio = '';
+function avisarEstado(){
+  const v=document.querySelector('#nav-on .nav-tab.active');
+  const d={ons:'estado', vista:v?v.dataset.v:'calc', texto:document.getElementById('stxt').textContent,
+    admin:document.body.classList.contains('admin-mode'),
+    botones:[...document.querySelectorAll('header .hdr-btn')].map((b,i)=>{
+      const n=b.querySelector('.alert-badge'), ver=el=>getComputedStyle(el).display!=='none';
+      return ver(b) ? {i, texto:b.firstChild.textContent.trim()+(n && ver(n) ? ' ('+n.textContent+')' : ''), titulo:b.title} : null;
+    }).filter(Boolean)};
+  const k=JSON.stringify(d);
+  if(k!==_estadoPrevio){ _estadoPrevio=k; window.parent.postMessage(d, '*'); }
+}
+if(EN_BONOSAR){
+  const obs=new MutationObserver(()=>setTimeout(avisarEstado));
+  obs.observe(document.body, {attributes:true, attributeFilter:['class']});
+  document.querySelectorAll('header .pill, header .hdr-btn, #nav-on').forEach(el=>
+    obs.observe(el, {attributes:true, attributeFilter:['class','style'], childList:true, characterData:true, subtree:true}));
+  avisarEstado();
 }
 
 // El precio de una rueda: el promedio de lo operado a 24 horas, ponderado por monto; si ese día
@@ -2586,6 +2700,10 @@ function setTnaModo(m){
   TNA_MODO=m;
   try{ localStorage.setItem('tna_modo_v1', m); }catch(_){}
   pintarTnaModo();
+  recalcularBonos();
+}
+// Las tasas de todo lo que está en pantalla, con los precios que ya están
+function recalcularBonos(){
   if(typeof bonds!=='undefined' && Array.isArray(bonds)) bonds.forEach(b=>{
     if(!(b.precio_usd_eq>0)) return;
     try{ recalcTIR(b); }catch(e){}
@@ -2934,7 +3052,7 @@ async function fetchFX(){
     FX_MARKET_A3500.ask = a3500Ask;
 
     // Si hay un override manual, usarlo en lugar del de mercado
-    if(FX_MANUAL_A3500.active){
+    if(FX_MANUAL_A3500.active && !DE_BONOSAR.a3500){
       a3500Bid = FX_MANUAL_A3500.bid;
       a3500Ask = FX_MANUAL_A3500.ask;
     }
@@ -3557,6 +3675,7 @@ function getPricesForTab(b){
 }
 
 function render(){
+  if(activeType==='DL') bonds.forEach(b=>{ b.tirp=tirPesosDe(b); });
   const data=visible();
   // Chips de filtros activos. Aislado: un fallo acá no puede impedir que se pinte la tabla.
   try { renderFilterChips(); } catch(e){ console.error('[renderFilterChips]', e); }
@@ -3636,6 +3755,8 @@ function render(){
                        const tip=bind?('Peor escenario: call '+(b.ytwDesde?b.ytwDesde.split('-').reverse().join('/'):'')+' @ '+b.ytwPrecio
                                       +(corto?' · horizonte corto: retorno del período, sin anualizar':'')):'Peor escenario: a vencimiento (YTM)';
                        return `<span title="${tip}" style="font-size:var(--fs12);font-weight:500;color:${bind?'var(--warn)':'var(--text2)'}">${txt}${bind?' ◂':''}</span>`; })(),
+      tirp:     b.tirp!=null ? `<span style="font-size:var(--fs12);font-weight:500;color:var(--info)">${b.tirp.toFixed(2)}%</span>`
+                             : `<span style="color:var(--text3)">—</span>`,
       vol:      b.vol!=null
                   ? `<span title="${volTitle(b)}" style="color:var(--text2);font-size:var(--fs11);font-variant-numeric:tabular-nums">${fmtVolUSD(b.vol)}</span>`
                   : `<span title="${volTitle(b)}" style="color:var(--text3)">—</span>`,
@@ -3655,13 +3776,14 @@ function render(){
       const td=document.createElement('td');
       td.innerHTML=cells[col.id]||'—';
       td.style.width=anchoCol(col.width);
-      if(!col.visible) td.classList.add('col-hidden');
+      if(!colVisible(col)) td.classList.add('col-hidden');
       tr.appendChild(td);
     });
 
     tr.addEventListener('click', e=>{ openPanel(b); });
     tbody.appendChild(tr);
   });
+  applyColVisibility();
   drawYield(data);
   buildRatingFilter();
   buildSubsectorFilter();
@@ -3677,6 +3799,8 @@ const COL_DEFS = [
   {id:'bidTna',   label:'Bid TNA',      sort:'bidTna',   width:78,  visible:true},
   {id:'ask',      label:'Offer',        sort:'ask',      width:75,  visible:true},
   {id:'askTna',   label:'Offer TNA',    sort:'askTna',   width:86,  visible:true},
+  {id:'tirp',     label:'TIR pesos',    sort:'tirp',     width:88,  visible:true, title:'Con el dólar de Proyecciones',
+                  hay:()=>activeType==='DL' && DE_BONOSAR.dolar.length>0},
   {id:'vol',      label:'Volumen US$',  sort:'vol',      width:100,  visible:true},
   {id:'circ',     label:'Circulante US$', sort:'circ',   width:122,  visible:true},
   {id:'tir',     label:'TIR %',        sort:'tir',      width:100, visible:false},
@@ -3691,6 +3815,8 @@ const COL_DEFS = [
   {id:'jur',      label:'Jurisdicción', sort:'jur',      width:100, visible:false},
 ];
 
+// Una columna se ve si está elegida y si tiene sentido en la solapa (hay)
+const colVisible = c => c.visible && (!c.hay || c.hay());
 // El ancho de cada columna está pensado para la letra normal y acompaña al tamaño elegido
 const anchoCol = w => `calc(${w}px*var(--esc))`;
 // Persistir configuración de columnas. Los anchos guardados antes de la v2 eran para una letra
@@ -3721,7 +3847,8 @@ function buildTableHeader(){
     th.dataset.col=col.id;
     th.style.width=anchoCol(col.width);
     th.style.minWidth='40px';
-    if(!col.visible) th.classList.add('col-hidden');
+    if(!colVisible(col)) th.classList.add('col-hidden');
+    if(col.title) th.title=col.title;
     if(col.sort) th.onclick=()=>srt(col.sort);
     th.innerHTML=`<div class="th-inner"><span>${col.label}</span></div><div class="resize-handle" data-col="${col.id}"></div>`;
     tr.appendChild(th);
@@ -3758,7 +3885,7 @@ function buildTableHeader(){
 function buildColMenu(){
   const menu=document.getElementById('col-cfg-menu');
   menu.innerHTML='';
-  COL_DEFS.forEach(col=>{
+  COL_DEFS.filter(c=>!c.hay || c.hay()).forEach(col=>{
     const label=document.createElement('label');
     label.className='col-toggle';
     label.innerHTML=`<input type="checkbox" ${col.visible?'checked':''} ${col.required?'disabled':''}> ${col.label}`;
@@ -3774,10 +3901,10 @@ function buildColMenu(){
 function applyColVisibility(){
   COL_DEFS.forEach((col,i)=>{
     const th=document.querySelector(`th[data-col="${col.id}"]`);
-    if(th) th.classList.toggle('col-hidden',!col.visible);
+    if(th) th.classList.toggle('col-hidden',!colVisible(col));
     document.querySelectorAll('#tbody tr').forEach(row=>{
       const td=row.children[i];
-      if(td) td.classList.toggle('col-hidden',!col.visible);
+      if(td) td.classList.toggle('col-hidden',!colVisible(col));
     });
   });
 }
@@ -3828,6 +3955,7 @@ function celdaExcel(id, b, rueda){
     case 'vol':       return num(b.vol, XL_PX0);
     case 'circ':      return num(b.circ, XL_PX0);
     case 'tir':       return pct(b.tir);
+    case 'tirp':      return pct(b.tirp);
     case 'tna':       return pct(f.tna!==undefined ? f.tna : b.tna);
     case 'ytw': { const t=ytwTexto(b); if(t==null) return null;
                   return / en \d+d$/.test(t) ? {v:t} : pct(b.ytwTna); }   // horizonte corto: retorno sin anualizar
@@ -3881,7 +4009,7 @@ function exportarExcel(){
   const filas=visible();
   if(!filas.length){ toast('No hay bonos para exportar con estos filtros.', 'warn'); return; }
   // Las columnas visibles y, al final, la fecha del precio de cada fila
-  const cols=[...COL_DEFS.filter(c=>c.visible), {id:'precioAl', label:'Precio al'}];
+  const cols=[...COL_DEFS.filter(colVisible), {id:'precioAl', label:'Precio al'}];
   const moneda = activeType==='DL' ? '$' : ({ars:'$', cable:'US$ cable'}[hdCurrencyView]||'US$ MEP');
   const titulo=c=> (c.id==='bid'||c.id==='ask') ? c.label+' ('+moneda+')' : c.id==='dur' ? 'Duration (años)' : c.label;
   const ahora=new Date(), rueda=ruedaDe(ahora), dos=n=>String(n).padStart(2,'0');
@@ -5518,7 +5646,7 @@ function calcFromPanel(silent){
   const bAct=ACTIVE_TK?bonds.find(b=>b.ticker===ACTIVE_TK):null;
   const cuponCF=(bAct && Array.isArray(bAct.cuponSched) && bAct.cuponSched.length && cupon===bAct.cupon) ? bAct.cuponSched : cupon;
   const today=new Date();today.setHours(0,0,0,0);
-  const sett=nextBusinessDay(today); // T+1 hábil
+  const sett=liquidacion();
   const vcD=new Date(vcS+'T12:00:00');
   const emD=emS ? new Date(emS+'T12:00:00') : new Date(sett);
   let iiD;
@@ -5598,7 +5726,9 @@ function calcFromPanel(silent){
     document.getElementById('badge-tna').style.display='none';
     document.getElementById('btn-reset-tna').classList.remove('visible');
   }
-  const tirLbl = isHD ? 'USD · T+1' : 'USD-eq · T+1';
+  const enPesos = isHD ? null : tirEnPesos(cf, precioARS);
+  const tirLbl = (isHD ? 'USD' : 'USD-eq')+' · liquida '+sett.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})
+               + (enPesos!=null ? ' · en pesos '+enPesos.toFixed(2)+'%' : '');
   const tnaLbl = (isHD ? 'nominal USD ' : 'nominal USD-eq ') + tnaBase(per, diasProxPeriodo);
   document.getElementById('res-tir').textContent=tir.toFixed(2)+'%';document.getElementById('res-tir-sub').textContent=tirLbl;
   document.getElementById('res-tna').textContent=tna.toFixed(2)+'%';document.getElementById('res-tna-sub').textContent=tnaLbl;
@@ -5714,33 +5844,29 @@ function renderHolidays(){
     </div>`;
   }).join('');
 }
-async function addHoliday(){
-  const v=document.getElementById('inp-holiday').value;
-  if(!v)return;
-  if(HOLIDAY_SET.has(v)){ document.getElementById('inp-holiday').value=''; return; }
+// Alta o baja en la lista, que es la de la base cuando hay conexión. Devuelve el error, o null.
+async function guardarFeriado(fecha, alta){
   if(Catalog.isRemote){
-    if(!Catalog.isLoggedIn()){ toast('Iniciá sesión como admin para editar feriados.'); return; }
-    const r = await Catalog.addFeriadoRemote(v);
-    if(!r.ok){ toast('No se pudo guardar el feriado: '+(r.error||'')); return; }
+    if(!Catalog.isLoggedIn()) return 'Iniciá sesión como admin para editar feriados.';
+    const r = await (alta ? Catalog.addFeriadoRemote(fecha) : Catalog.deleteFeriadoRemote(fecha));
+    if(!r.ok) return 'No se pudo guardar el feriado: '+(r.error||'');
   }
-  HOLIDAYS.push(new Date(v+'T12:00:00'));
+  HOLIDAYS = HOLIDAYS.filter(h=>dkey(h)!==fecha);
+  if(alta) HOLIDAYS.push(new Date(fecha+'T12:00:00'));
   HOLIDAYS.sort((a,b)=>a-b);
   rebuildHolidaySet();
   renderHolidays();
-  document.getElementById('inp-holiday').value='';
+  return null;
+}
+async function addHoliday(){
+  const inp=document.getElementById('inp-holiday'), v=inp.value;
+  if(!v)return;
+  const err = HOLIDAY_SET.has(v) ? null : await guardarFeriado(v, true);
+  if(err) toast(err); else inp.value='';
 }
 async function removeHoliday(i){
-  const h=HOLIDAYS[i];
-  if(!h)return;
-  const fecha=h.toISOString().substring(0,10);
-  if(Catalog.isRemote){
-    if(!Catalog.isLoggedIn()){ toast('Iniciá sesión como admin para editar feriados.'); return; }
-    const r = await Catalog.deleteFeriadoRemote(fecha);
-    if(!r.ok){ toast('No se pudo eliminar el feriado: '+(r.error||'')); return; }
-  }
-  HOLIDAYS.splice(i,1);
-  rebuildHolidaySet();
-  renderHolidays();
+  const err = HOLIDAYS[i] ? await guardarFeriado(dkey(HOLIDAYS[i]), false) : null;
+  if(err) toast(err);
 }
 
 // Agregar bono nuevo — requiere admin login cuando Supabase está configurado
@@ -7027,7 +7153,7 @@ if(IS_FILE_PROTO){
   }
   // Después arrancan los flujos de mercado normales
   await fetchFX();
-  fetchAll().then(()=>{ try{ setTypeTab('HD'); }catch(_){} });   // por defecto: HD · Hard Dollar
+  fetchAll().then(()=>{ try{ setTypeTab('HD'); }catch(_){} mandarAgenda(); });   // por defecto: HD · Hard Dollar
 })();
 
 // Refresh cada 30s con data912 — pero si llevamos N fallos consecutivos, paramos el interval

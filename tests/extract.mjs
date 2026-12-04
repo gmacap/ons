@@ -81,7 +81,7 @@ const EXPORTA = [
   // filtros de ON en Movimientos de FCI
   'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
   // datos para bonosAR y de bonosAR
-  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos',
+  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs',
 ];
 
 export async function cargar() {
@@ -147,7 +147,9 @@ export async function cargar() {
     ...['tickerFci', 'filtroTenencias'].map(n => func(src, n)),
     // flujosDe arma el cronograma desde la ficha y el caché; acá alcanza con los flujos puestos a mano.
     'function flujosDe(b){ return b._flujos; }',
-    ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio'].map(n => func(src, n)),
+    'let DE_BONOSAR = {liq:null, dolar:[]};',
+    'function setDeBonosAR(d){ DE_BONOSAR = d; }',
+    ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio', 'liquidacion', 'dolarProy', 'tirEnPesos', 'canonTk', 'agendaONs'].map(n => func(src, n)),
     `export { ${EXPORTA.join(', ')}, YTC_DIAS_CORTO };`,
   ];
   const mod = partes.join('\n\n');
