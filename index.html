@@ -2265,7 +2265,7 @@ function buildCFEntry(b, sig){
             cf:null, diasPeriodo:null, callCFs:[],       // callCFs: cronogramas de call (YTC), indep. del precio
             memoPx:new Map(),                           // calcTIRForPrice: precioUSD -> {tir,tna}
             memoTir:new Map() };                        // recalcTIR:       precioUSD -> {tir,tna,dur,ytw...}
-  if(e.expired || isNaN(vd)) return e;
+  if(isNaN(vd)) return e;
   const hasAmortSched=(b.amort==='cuotas'&&Array.isArray(b.amortSched)&&b.amortSched.length);
   const baseD=b.base_dias||'act365';
   // Derivar emisión + primer pago de interés (misma lógica que calcFromPanel). Se usa para el
@@ -2279,6 +2279,7 @@ function buildCFEntry(b, sig){
     ? b.amortSched.map(a=>({fecha:new Date(a.fecha+'T12:00:00'),pct:a.pct}))
     : [{fecha:vd,pct:100}];
   e.args=[emD,iiD,vd,cuponDe(b),per,baseD,amortSchedD,b.devengo];   // para rearmarlo entero (flujosDe)
+  if(e.expired) return e;
   // Cronograma a vencimiento (YTM): se arma para TODO bono con cupón (o que amortiza). Los cupón-0
   // bullet usan la rama ZC exacta de recalcTIR/calcTIRForPrice (si no, daban TIR disparatadas).
   if(hasAmortSched || b.cupon>0){
@@ -2475,7 +2476,7 @@ async function fetchAll(){
 function flujosDe(b){
   const e=cfEntry(b);
   if(!e || !e.args) return [];
-  if(!e.cf) return [[b.venc, 100]];                           // cupón cero
+  if(!(b.cupon>0) && !(b.amort==='cuotas' && (b.amortSched||[]).length)) return [[b.venc, 100]];   // cupón cero
   return buildSchedule(...e.args).map(x=>[dkey(x.fecha), +x.total.toFixed(6)]);
 }
 
