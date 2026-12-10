@@ -620,7 +620,8 @@ window.addEventListener('message', async e=>{
     if(typeof aplicarBonosAR==='function') aplicarBonosAR();
   }
   if(d.ons==='vista'){
-    const ir=()=>OPS.selectView(d.vista);
+    // La moneda: Licitaciones muestra lo de la sección que la abre (Crédito USD o Crédito $)
+    const ir=()=>{ if(d.moneda && window.LICIT) LICIT.setMoneda(d.moneda); OPS.selectView(d.vista); };
     document.readyState==='complete' ? ir() : window.addEventListener('load', ir);
   }
   if(d.ons==='boton') document.querySelectorAll('header .hdr-btn')[d.i].click();
@@ -8732,6 +8733,7 @@ body.lic-mode #view-lic{display:block}
 /* Filtros: listas desplegables con varias opciones (vacía = todos) */
 #view-lic .lic-filtros{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:0 0 12px}
 #view-lic .lic-flt{display:flex;flex-direction:column;gap:3px;min-width:0}
+#view-lic .lic-flt[hidden]{display:none}
 #view-lic .lic-flt > span{font-size:var(--fs9);color:var(--text3);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
 #view-lic .lic-ms{position:relative}
 #view-lic .lic-ms-btn{font:inherit;font-size:var(--fs12);text-align:left;background:var(--surface2);color:var(--text);border:1px solid var(--border2);border-radius:4px;padding:6px 26px 6px 10px;width:210px;max-width:100%;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
@@ -8846,7 +8848,7 @@ body.lic-mode #view-lic{display:block}
 
 <div id="view-lic">
   <h1 class="lic-h">Licitaciones primarias · MAE</h1>
-  <p class="lic-note">Calendario de colocaciones del MAE: ONs, provincias, Tesoro y fideicomisos. El MAE anuncia cada licitación pocos días antes; la corrida diaria baja el detalle y los resultados (monto adjudicado, tasa, margen o precio de corte), con historia desde enero de 2026. Las ONs que ya tienen calculadora se abren desde el detalle.</p>
+  <p class="lic-note">Calendario de colocaciones del MAE <span id="lic-de-moneda">en dólares y dollar linked</span>: ONs, provincias, Tesoro y fideicomisos. El MAE anuncia cada licitación pocos días antes; la corrida diaria baja el detalle y los resultados (monto adjudicado, tasa, margen o precio de corte), con historia desde enero de 2026. Las ONs que ya tienen calculadora se abren desde el detalle.</p>
   <div class="lic-bar">
     <div class="lic-seg" role="group" aria-label="Vista">
       <button class="lic-btn" id="lic-v-cal" onclick="LICIT.setVista('cal')">Calendario</button>
@@ -9046,6 +9048,12 @@ const LICIT=(function(){
   const MON_TAG={USD:'US$',DL:'DL',ARS:'$'};
   const MON_TXT={USD:'Dólares',DL:'Dólar linked',ARS:'Pesos'};
   let filas=null, cargando=null, error=null;
+  // Crédito USD ve las licitaciones en dólares y las dollar linked; Crédito $, las en pesos.
+  // `todas` es lo que vino del MAE; `filas`, lo de la sección (las sin moneda no van en ninguna).
+  const SECCION_MON={USD:['USD','DL'], ARS:['ARS']};
+  const SECCION_TXT={USD:'en dólares y dollar linked', ARS:'en pesos'};
+  let seccion='USD', todas=null;
+  const deSeccion=f=>f.filter(r=>SECCION_MON[seccion].includes(r._mon));
   let vista='cal', anio=0, mes=0, selId=null, diaSel=null;
   let desde=null, hasta=null;                       // rango de la vista lista (null = sin límite)
   // Filtros: emisor (clave), tipo y moneda. Conjunto vacío = todos.
@@ -9137,7 +9145,7 @@ const LICIT=(function(){
   function show(){
     if(!anio){ const h=hoyAR(); anio=+h.slice(0,4); mes=+h.slice(5,7); [desde, hasta]=licMesRango(anio, mes); }
     if(!filas && !cargando){
-      cargando=cargar().then(f=>{ filas=f; error=null; })
+      cargando=cargar().then(f=>{ todas=f; filas=deSeccion(f); error=null; })
         .catch(e=>{ error=e; console.error('[LICIT]', e); })
         .finally(()=>{ cargando=null; render(); });
     }
@@ -9191,7 +9199,8 @@ const LICIT=(function(){
     const nC=cuenta('cat', r=>r.categoria), nM=cuenta('mon', r=>r._mon);
     SELS.emi.setOpts(optsE);
     SELS.cat.setOpts(LIC_CATS.map(([c,t])=>({value:c, label:t, n:nC[c]||0, color:'var(--lic-'+c+')'})));
-    SELS.mon.setOpts(LIC_MONEDAS.map(([m,t])=>({value:m, label:t, n:nM[m]||0})));
+    SELS.mon.setOpts(LIC_MONEDAS.filter(([m])=>SECCION_MON[seccion].includes(m)).map(([m,t])=>({value:m, label:t, n:nM[m]||0})));
+    document.getElementById('lic-f-mon').closest('.lic-flt').hidden = SECCION_MON[seccion].length<2;
     document.getElementById('lic-f-limpiar').hidden=!(F.emi.size || F.cat.size || F.mon.size);
   }
 
@@ -9315,7 +9324,17 @@ const LICIT=(function(){
 
   return {
     show,
-    reintentar(){ error=null; filas=null; show(); },
+    reintentar(){ error=null; filas=null; todas=null; show(); },
+    // 'USD' (Crédito USD) o 'ARS' (Crédito $). Saca de los filtros las monedas que no son de la sección.
+    setMoneda(m){
+      if(!SECCION_MON[m] || m===seccion) return;
+      seccion=m; selId=null; diaSel=null;
+      F.mon=new Set([...F.mon].filter(x=>SECCION_MON[m].includes(x)));
+      if(todas) filas=deSeccion(todas);
+      const t=document.getElementById('lic-de-moneda'); if(t) t.textContent=SECCION_TXT[m];
+      render();
+    },
+    _seccion(){ return seccion; },
     mes(d){ mes+=d; if(mes<1){ mes=12; anio--; } if(mes>12){ mes=1; anio++; } diaSel=null; render(); },
     hoy(){ const h=hoyAR(); anio=+h.slice(0,4); mes=+h.slice(5,7); render(); },
     setVista(v){ vista=v; diaSel=null; guardarPrefs(); render(); },
