@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>bonosONs</title>
+<title>bonos · Crédito USD</title>
 <script>
 // Esta página es la sección ONs de bonosAR, que la abre en un marco debajo de sus barras (?marco).
 // Abierta suelta, va para allá; con ?sola se queda acá, con encabezado propio.
@@ -248,8 +248,8 @@ th .th-inner>*:first-child{overflow:hidden;text-overflow:ellipsis;}
 .b-ars{background:color-mix(in srgb,var(--info) 10%,transparent);color:var(--info);border:1px solid color-mix(in srgb,var(--info) 20%,transparent);}
 .b-cer{background:color-mix(in srgb,var(--info) 10%,transparent);color:var(--info);border:1px solid color-mix(in srgb,var(--info) 20%,transparent);}
 .badge::before{content:'';display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--c,var(--text3));vertical-align:1px;}
-.s-e{--c:#d95926;}.s-f{--c:#3987e5;}.s-i{--c:#7a4aba;}.s-c{--c:#199e70;}
-/* Soberanos: condiciones fijas (SOBERANOS en el código), no se editan ni se borran del catálogo */
+.s-e{--c:#d95926;}.s-f{--c:#3987e5;}.s-i{--c:#7a4aba;}.s-c{--c:#199e70;}.s-prov{--c:#b5892a;}
+/* Soberanos y provincias: condiciones fijas (SOBERANOS y PROVINCIAS en el código), no se editan ni se borran del catálogo */
 #calc-panel.soberano .btn-edit-bond{display:none!important;}
 .cupon-steps{font-size:var(--fs8);color:var(--text3);margin-top:3px;line-height:1.45;}
 .cupon-steps b{color:var(--text2);font-weight:500;}
@@ -555,14 +555,14 @@ window.SUPABASE_CONFIG = {
   <button type="button" onclick="document.body.classList.add('mn-dismissed')">Ver igual la versión completa</button>
 </div>
 <header>
-  <!-- Las tres secciones de bonosAR. ONs es esta página. -->
+  <!-- Las secciones de bonosAR. Crédito USD es esta página. -->
   <div class="logo">
     <span class="logo-prefix">bonos</span>
     <a class="logo-seg" href="https://gmacap.github.io/bonos-ar/" onclick="return irASeccion('pesos')">AR</a>
     <span class="logo-sep">·</span>
     <a class="logo-seg" href="https://gmacap.github.io/bonos-ar/#usd" onclick="return irASeccion('usd')">USD</a>
     <span class="logo-sep">·</span>
-    <span class="logo-seg active">ONs</span>
+    <span class="logo-seg active">Crédito USD</span>
   </div>
   <div class="hdr-r">
     <div class="pill"><div class="dot wait" id="sdot"></div><span id="stxt">Cargando…</span></div>
@@ -824,6 +824,7 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
     <button id="typetab-dl" onclick="setTypeTab('DL')" class="typetab ycb">DL · Dollar Linked</button>
     <button id="typetab-hd" onclick="setTypeTab('HD')" class="typetab ycb">HD · Hard Dollar</button>
     <button id="typetab-sob" onclick="setTypeTab('SOB')" class="typetab ycb" title="Bonares y Globales del Tesoro Nacional en dólares">SOB · Soberanos</button>
+    <button id="typetab-prov" onclick="setTypeTab('PROV')" class="typetab ycb" title="Provincias y Ciudad de Buenos Aires en dólares">PROV · Provincias</button>
     <!-- Selector de moneda para HD (solo visible en tab HD) -->
     <div id="hd-currency-tabs" style="display:none;margin-left:12px;display:none;align-items:center;gap:4px;">
       <span style="font-size:var(--fs9);color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-right:4px;">Ver en</span>
@@ -1932,8 +1933,8 @@ window.addEventListener('storage', e=>{
 if(window.Chart){ Chart.defaults.font.family="'DM Mono',monospace"; Chart.defaults.color=temaVar('--text3'); }
 pintarBotonesTema();
 
-const SCOL={'Energía':'#d95926','Finanzas':'#3987e5','Infraestructura':'#7a4aba','Consumo':'#199e70'};
-const SCLS={'Energía':'s-e','Finanzas':'s-f','Infraestructura':'s-i','Consumo':'s-c','Soberano':'s-sob'};
+const SCOL={'Energía':'#d95926','Finanzas':'#3987e5','Infraestructura':'#7a4aba','Consumo':'#199e70','Provincias':'#b5892a'};
+const SCLS={'Energía':'s-e','Finanzas':'s-f','Infraestructura':'s-i','Consumo':'s-c','Soberano':'s-sob','Provincias':'s-prov'};
 
 // ── Soberanos en dólares (Tesoro Nacional) ───────────────────────────────────────────────
 // No van en la tabla `bonds` de Supabase, que es el catálogo de ONs que también leen los
@@ -2016,6 +2017,62 @@ function fichaSoberano(o){
     ...o,
     // La tasa que rige hoy, para mostrar; el cronograma usa cuponSched (ver cuponDe).
     cupon: o.cuponSched ? Math.round(tasaCupon(o.cuponSched)(hoy)*1e6)/1e4 : o.cupon,
+    amort: amortSched.length ? 'cuotas' : 'bullet', amortSched};
+}
+// ── Provincias en dólares ────────────────────────────────────────────────────────────────
+// Como los soberanos, no van en la tabla `bonds` de Supabase: sus condiciones son públicas y
+// fijas. Salen de la ficha de BYMA y de los documentos del MAE, que manda cuando no coinciden
+// (planilla credito_usd_provincias, revisada el 10/12/2026). El cupón es el que rige hoy: los
+// step-up de las reestructuraciones de 2020-2021 ya terminaron de subir. El cronograma de
+// amortización trae también las cuotas ya pagadas, para que el residual salga de él.
+// Precio: data912 (arg_bonds) las lista con el ticker en pesos (BA37D) y un símbolo propio en
+// MEP (BA7DD), con la D final cambiada por C en cable. Las que no cotizan ahí van a mano.
+// Las seis dólar pagaderas en pesos al A3500 (PBN y las TIDECH de Chubut) se tratan como
+// dollar linked.
+const PROVINCIAS = (()=>{
+  const NY = {leg:'Nueva York', jur:'Estados Unidos'}, AR = {leg:'Argentina', jur:'Argentina'};
+  const P = (ticker, simMep, ley, emisor, isin, fecha_emision, fecha_inicio_int, venc, cupon, periodicidad, am, moneda) =>
+    ({ticker, simMep, ...ley, emisor, isin, fecha_emision, fecha_inicio_int, venc, cupon, periodicidad,
+      amortSched: am.map(([fecha, pct]) => ({fecha, pct})), ...(moneda ? {moneda} : {})});
+  const lista = [
+  P('BDC33', 'BC33D', NY, 'CABA', 'XS3237223311', '2025-11-26', '2026-05-26', '2033-11-26', 7.8, 6, [['2031-11-26',33.33], ['2032-11-26',33.33], ['2033-11-26',33.34]]),
+  P('BDC36', 'BC36D', NY, 'CABA', 'USP1911JAE75', '2026-05-13', '2026-11-13', '2036-05-13', 7.05, 6, [['2034-05-13',33.33], ['2035-05-13',33.33], ['2036-05-13',33.34]]),
+  P('PBN27', null, AR, 'Buenos Aires', 'ARPBUE320AO4', '2021-11-18', '2022-05-18', '2027-11-18', 3.9, 6, [['2027-05-18',50], ['2027-11-18',50]], 'DL'),
+  P('PBN28', null, AR, 'Buenos Aires', null, '2021-11-18', '2022-05-18', '2028-11-18', 4.4, 6, [['2028-05-18',50], ['2028-11-18',50]], 'DL'),
+  P('PBN29', null, AR, 'Buenos Aires', 'ARPBUE320AQ9', '2021-11-18', '2022-05-18', '2029-11-18', 4.7, 6, [['2029-05-18',50], ['2029-11-18',50]], 'DL'),
+  P('PBN30', null, AR, 'Buenos Aires', 'ARPBUE320AR7', '2021-11-18', '2022-05-18', '2030-11-18', 5, 6, [['2030-05-18',50], ['2030-11-18',50]], 'DL'),
+  P('BA37D', 'BA7DD', NY, 'Buenos Aires', 'XS2385150334', '2021-06-30', '2021-09-01', '2037-09-01', 6.625, 6, [['2024-03-01',1.83], ['2024-09-01',1.83], ['2025-03-01',2.25], ['2025-09-01',2.25], ['2026-03-01',2.9], ['2026-09-01',2.9], ['2027-03-01',3.28], ['2027-09-01',3.28], ['2028-03-01',3.47], ['2028-09-01',3.47], ['2029-03-01',3.79], ['2029-09-01',3.79], ['2030-03-01',3.08], ['2030-09-01',3.08], ['2031-03-01',3.59], ['2031-09-01',3.59], ['2032-03-01',3.77], ['2032-09-01',3.77], ['2033-03-01',3.94], ['2033-09-01',3.94], ['2034-03-01',4.2], ['2034-09-01',4.2], ['2035-03-01',4.4], ['2035-09-01',4.4], ['2036-03-01',4.67], ['2036-09-01',4.67], ['2037-03-01',4.83], ['2037-09-01',4.83]]),
+  P('BB37D', 'BB7DD', NY, 'Buenos Aires', 'XS2385151738', '2021-06-30', '2021-09-01', '2037-09-01', 5.875, 6, [['2028-09-01',0.75], ['2029-03-01',0.75], ['2029-09-01',0.75], ['2030-03-01',6.15], ['2030-09-01',6.15], ['2031-03-01',6.35], ['2031-09-01',6.35], ['2032-03-01',6.35], ['2032-09-01',6.35], ['2033-03-01',6.35], ['2033-09-01',6.35], ['2034-03-01',5.9], ['2034-09-01',5.9], ['2035-03-01',5.9], ['2035-09-01',5.9], ['2036-03-01',5.9], ['2036-09-01',5.9], ['2037-03-01',5.98], ['2037-09-01',5.97]]),
+  P('BC37D', 'BC7DD', NY, 'Buenos Aires', 'XS2385150847', '2021-06-30', '2021-09-01', '2037-09-01', 5.25, 6, [['2028-09-01',0.75], ['2029-03-01',0.75], ['2029-09-01',0.75], ['2030-03-01',6.15], ['2030-09-01',6.15], ['2031-03-01',6.35], ['2031-09-01',6.35], ['2032-03-01',6.35], ['2032-09-01',6.35], ['2033-03-01',6.35], ['2033-09-01',6.35], ['2034-03-01',5.9], ['2034-09-01',5.9], ['2035-03-01',5.9], ['2035-09-01',5.9], ['2036-03-01',5.9], ['2036-09-01',5.9], ['2037-03-01',5.98], ['2037-09-01',5.97]]),
+  P('CO24D', null, NY, 'Córdoba', 'USP79171AE79', '2017-03-01', '2021-06-01', '2027-06-01', 6.99, 6, [['2025-12-01',25], ['2026-06-01',25], ['2026-12-01',25], ['2027-06-01',25]]),
+  P('CO27D', null, NY, 'Córdoba', 'USP79171AF45', '2017-07-07', '2021-02-01', '2029-02-01', 6.875, 6, [['2027-08-01',25], ['2028-02-01',25], ['2028-08-01',25], ['2029-02-01',25]]),
+  P('CO32', 'CO32D', NY, 'Córdoba', 'USP79171AG28', '2025-07-02', '2026-01-02', '2032-07-02', 9.75, 6, [['2030-07-02',33], ['2031-07-02',33], ['2032-07-02',34]]),
+  P('CO35', 'CO35D', NY, 'Córdoba', 'USP79171AH01', '2026-02-03', '2026-08-03', '2035-02-03', 8.6, 6, [['2033-02-03',33], ['2034-02-03',33], ['2035-02-03',34]]),
+  P('ERF25', 'EF25D', NY, 'Entre Ríos', 'USP37341AA50', '2017-02-08', '2021-08-08', '2028-08-08', 8.25, 6, [['2023-02-08',5], ['2023-08-08',5], ['2024-02-08',9], ['2024-08-08',9], ['2025-02-08',9], ['2025-08-08',9], ['2026-02-08',9], ['2026-08-08',9], ['2027-02-08',9], ['2027-08-08',9], ['2028-02-08',9], ['2028-08-08',9]]),
+  P('ERM33', 'EM33D', AR, 'Entre Ríos', 'USP37341AC17', '2026-03-04', '2026-09-04', '2033-03-04', 9.55, 6, [['2031-03-04',33.33], ['2032-03-04',33.33], ['2033-03-04',33.34]]),
+  P('PMM29', null, NY, 'Mendoza', 'USP6480JAH07', '2020-10-05', '2021-09-19', '2029-03-19', 5.75, 6, [['2023-03-19',7.6923], ['2023-09-19',7.6923], ['2024-03-19',7.6923], ['2024-09-19',7.6923], ['2025-03-19',7.6923], ['2025-09-19',7.6923], ['2026-03-19',7.6923], ['2026-09-19',7.6923], ['2027-03-19',7.6923], ['2027-09-19',7.6923], ['2028-03-19',7.6923], ['2028-09-19',7.6923], ['2029-03-19',7.6924]]),
+  P('RND25', null, NY, 'Río Negro', 'USP7920RCL70', '2017-12-07', '2021-09-10', '2028-03-10', 6.875, 6, [['2024-03-10',11.1111], ['2024-09-10',11.1111], ['2025-03-10',11.1111], ['2025-09-10',11.1111], ['2026-03-10',11.1111], ['2026-09-10',11.1111], ['2027-03-10',11.1111], ['2027-09-10',11.1111], ['2028-03-10',11.1112]]),
+  P('SA24D', 'S24DD', NY, 'Salta', 'USP8388TAB00', '2016-07-07', '2021-06-01', '2027-12-01', 8.5, 6, [['2023-06-01',5], ['2023-12-01',5], ['2024-06-01',7.5], ['2024-12-01',7.5], ['2025-06-01',12.5], ['2025-12-01',12.5], ['2026-06-01',12.5], ['2026-12-01',12.5], ['2027-06-01',12.5], ['2027-12-01',12.5]]),
+  P('SJO35', 'SJO5D', NY, 'San Juan', 'USP84469AC23', '2026-10-01', '2027-04-01', '2035-10-01', 9.55, 6, [['2033-10-01',33], ['2034-10-01',33], ['2035-10-01',34]]),
+  P('SF27D', null, NY, 'Santa Fe', null, '2016-11-01', '2017-05-01', '2027-11-01', 6.9, 6, [['2025-11-01',33.33], ['2026-11-01',33.33], ['2027-11-01',33.34]]),
+  P('SFD34', 'SFD4D', NY, 'Santa Fe', 'USP84641AD49', '2025-12-11', '2026-06-11', '2034-12-11', 8.1, 6, [['2031-12-11',25], ['2032-12-11',25], ['2033-12-11',25], ['2034-12-11',25]]),
+  P('TFU27', null, NY, 'Tierra del Fuego', 'USP91528AA03', '2017-04-17', '2025-04-21', '2030-01-21', 8.95, 3, [['2025-04-21',4], ['2025-07-21',4], ['2025-10-21',4], ['2026-01-21',4], ['2026-04-21',5], ['2026-07-21',5], ['2026-10-21',5], ['2027-01-21',5], ['2027-04-21',5], ['2027-07-21',5], ['2027-10-21',5], ['2028-01-21',5], ['2028-04-21',5.5], ['2028-07-21',5.5], ['2028-10-21',5.5], ['2029-01-21',5.5], ['2029-04-21',5.5], ['2029-07-21',5.5], ['2029-10-21',5.5], ['2030-01-21',5.5]]),
+  P('CH24D', null, NY, 'Chaco', 'USP2389CAA10', '2016-08-18', '2021-08-18', '2028-02-18', 8.25, 6, [['2024-02-18',11.1111], ['2024-08-18',11.1111], ['2025-02-18',11.1111], ['2025-08-18',11.1111], ['2026-02-18',11.1111], ['2026-08-18',11.1111], ['2027-02-18',11.1111], ['2027-08-18',11.1111], ['2028-02-18',11.1112]]),
+  P('PU2N0', null, AR, 'Chubut', 'AR0477242124', '2025-05-18', '2025-08-18', '2030-11-18', 9.95, 3, [['2026-05-18',5.2632], ['2026-08-18',5.2632], ['2026-11-18',5.2632], ['2027-02-18',5.2632], ['2027-05-18',5.2632], ['2027-08-18',5.2632], ['2027-11-18',5.2632], ['2028-02-18',5.2632], ['2028-05-18',5.2632], ['2028-08-18',5.2632], ['2028-11-18',5.2632], ['2029-02-18',5.2632], ['2029-05-18',5.2632], ['2029-08-18',5.2632], ['2029-11-18',5.2632], ['2030-02-18',5.2632], ['2030-05-18',5.2632], ['2030-08-18',5.2632], ['2030-11-18',5.2624]], 'DL'),
+  P('PUN30', null, AR, 'Chubut', null, '2024-02-20', '2024-05-18', '2030-11-18', 7.5, 3, [['2025-02-18',4.1667], ['2025-05-18',4.1667], ['2025-08-18',4.1667], ['2025-11-18',4.1667], ['2026-02-18',4.1667], ['2026-05-18',4.1667], ['2026-08-18',4.1667], ['2026-11-18',4.1667], ['2027-02-18',4.1667], ['2027-05-18',4.1667], ['2027-08-18',4.1667], ['2027-11-18',4.1667], ['2028-02-18',4.1667], ['2028-05-18',4.1667], ['2028-08-18',4.1667], ['2028-11-18',4.1667], ['2029-02-18',4.1667], ['2029-05-18',4.1667], ['2029-08-18',4.1667], ['2029-11-18',4.1667], ['2030-02-18',4.1667], ['2030-05-18',4.1667], ['2030-08-18',4.1667], ['2030-11-18',4.1659]], 'DL'),
+  P('PUA36', 'PUA6D', NY, 'Chubut', 'USP25619AC41', '2026-04-29', '2026-07-29', '2036-04-29', 9.45, 3, [['2029-07-29',3.5714], ['2029-10-29',3.5714], ['2030-01-29',3.5714], ['2030-04-29',3.5714], ['2030-07-29',3.5714], ['2030-10-29',3.5714], ['2031-01-29',3.5714], ['2031-04-29',3.5714], ['2031-07-29',3.5714], ['2031-10-29',3.5714], ['2032-01-29',3.5714], ['2032-04-29',3.5714], ['2032-07-29',3.5714], ['2032-10-29',3.5714], ['2033-01-29',3.5714], ['2033-04-29',3.5714], ['2033-07-29',3.5714], ['2033-10-29',3.5714], ['2034-01-29',3.5714], ['2034-04-29',3.5714], ['2034-07-29',3.5714], ['2034-10-29',3.5714], ['2035-01-29',3.5714], ['2035-04-29',3.5714], ['2035-07-29',3.5714], ['2035-10-29',3.5714], ['2036-01-29',3.5714], ['2036-04-29',3.5722]]),
+  P('NDT25', 'NDT5D', NY, 'Neuquén', 'USP7169GAA78', '2017-04-27', '2021-04-27', '2030-04-27', 6.875, 6, [['2024-04-27',7.6923], ['2024-10-27',7.6923], ['2025-04-27',7.6923], ['2025-10-27',7.6923], ['2026-04-27',7.6923], ['2026-10-27',7.6923], ['2027-04-27',7.6923], ['2027-10-27',7.6923], ['2028-04-27',7.6923], ['2028-10-27',7.6923], ['2029-04-27',7.6923], ['2029-10-27',7.6923], ['2030-04-27',7.6924]]),
+  P('NDT11', null, NY, 'Neuquén', 'USP71695AC75', '2016-05-12', '2021-02-12', '2030-05-12', 8.625, 3, [['2026-11-12',60.9197], ['2027-02-12',2.7915], ['2027-05-12',2.7915], ['2027-08-12',2.7915], ['2027-11-12',2.7915], ['2028-02-12',2.7915], ['2028-05-12',2.7915], ['2028-08-12',2.7915], ['2028-11-12',2.7915], ['2029-02-12',2.7915], ['2029-05-12',2.7915], ['2029-08-12',2.7915], ['2029-11-12',2.7915], ['2030-02-12',2.7915], ['2030-05-12',2.7908]]),
+  P('NDG34', 'NDG4D', NY, 'Neuquén', 'USP7169GAB51', '2026-07-30', '2027-02-25', '2034-08-25', 7.35, 6, [['2032-08-25',33], ['2033-08-25',33], ['2034-08-25',34]]),
+  ];
+  // NDT11: la ficha sólo trae las 14 cuotas que faltan. La primera fila junta las 27 ya pagadas
+  // (60,9197% del original) en la última que se pagó, para que el residual dé 39,08%.
+  return lista.map(fichaProvincia);
+})();
+function fichaProvincia(o){
+  const amortSched = o.amortSched || [];
+  return {sector:'Provincias', tipo_cupon:'fijo', base_dias:'30_360', devengo:'teorico', callable:'No',
+    moneda:'USD', valor_residual:1, callSched:[], provincia:true, ...o,
     amort: amortSched.length ? 'cuotas' : 'bullet', amortSched};
 }
 // Los bonos y letras del Tesoro que están en bonosAR y todavía no en SOBERANOS. Así los nuevos
@@ -2104,7 +2161,7 @@ async function reloadCatalog(opts){
   }
   const catalog = await Catalog.loadAll();
   const today = new Date(); today.setHours(0,0,0,0);
-  bonds = catalog.concat(SOBERANOS, soberanosNuevos(DE_BONOSAR.soberanos))   // no están en Supabase (ver SOBERANOS)
+  bonds = catalog.concat(SOBERANOS, soberanosNuevos(DE_BONOSAR.soberanos), PROVINCIAS)   // no están en Supabase (ver SOBERANOS y PROVINCIAS)
     .map(m => ({
       ticker: m.ticker, ...m,
       amortSched: Array.isArray(m.amortSched) ? m.amortSched.map(a=>({...a})) : [],
@@ -2366,15 +2423,19 @@ async function fetchAll(){
     let hits=0;
     bonds.forEach(b=>{
       // ONs: YMCIO (pesos), YMCID (MEP), YMCIC (cable). Soberanos: GD30, GD30D, GD30C.
-      const m    = b.soberano ? mapSob : map;
-      const base = b.soberano ? b.ticker : b.ticker.slice(0,-1);
-      const itO  = b.soberano ? m[base] : m[base+'O'];
+      // Provincias: BA37D (pesos) y su símbolo de MEP, BA7DD; en cable, BA7DC.
+      const fijo = b.soberano || b.provincia;
+      const m    = fijo ? mapSob : map;
+      const base = fijo ? b.ticker : b.ticker.slice(0,-1);
+      const itO  = fijo ? m[base] : m[base+'O'];
+      const itD  = !b.provincia ? m[base+'D'] : b.simMep ? m[b.simMep] : null;
+      const itC  = !b.provincia ? m[base+'C'] : b.simMep ? m[b.simMep.slice(0,-1)+'C'] : null;
 
       // Volumen: se actualiza aunque el precio esté pisado a mano. Los DL operan sólo en pesos.
       if(b.moneda==='DL') calcVolumen(b, itO, null, null);
-      else calcVolumen(b, itO, m[base+'D'], m[base+'C']);
+      else calcVolumen(b, itO, itD, itC);
 
-      if(b.manualOverride){ if(itO||m[base+'D']) hits++; return; }
+      if(b.manualOverride){ if(itO||itD) hits++; return; }
 
       if(b.moneda==='DL'){
         // ── DOLLAR LINKED: cotiza en ARS, se convierte a USD-eq con A3500 ──────
@@ -2407,8 +2468,6 @@ async function fetchAll(){
 
       } else {
         // ── HARD DOLLAR: cotiza en USD, usa sufijos D (MEP), O (ARS), C (Cable) ─
-        const itD = m[base+'D'];
-        const itC = m[base+'C'];
         if(!itD && !itO) return;
         hits++;
         b.prevPrecio=b.precio; b.loaded=true;
@@ -2507,7 +2566,7 @@ function datosParaBonosAR(b){
 function mandarABonosAR(){
   if(!_pidioBonosAR || !bonds.some(b=>b.loaded)) return;
   const lista=[];
-  bonds.forEach(b=>{ if(b.soberano) return; try{ lista.push(datosParaBonosAR(b)); }catch(e){ console.warn('[bonosAR]', b.ticker, e.message); } });
+  bonds.forEach(b=>{ if(b.soberano||b.provincia) return; try{ lista.push(datosParaBonosAR(b)); }catch(e){ console.warn('[bonosAR]', b.ticker, e.message); } });
   window.parent.postMessage({ons:'datos', bonos:lista}, '*');
 }
 
@@ -2540,7 +2599,7 @@ async function mandarAgenda(){
     if(!r.ok) throw new Error('HTTP '+r.status);
     lics=await r.json();
   }catch(e){ console.warn('[bonosAR] licitaciones:', e.message); }
-  window.parent.postMessage({ons:'agenda', eventos:agendaONs(bonds.filter(b=>!b.soberano), lics, desde, hasta)}, '*');
+  window.parent.postMessage({ons:'agenda', eventos:agendaONs(bonds.filter(b=>!b.soberano&&!b.provincia), lics, desde, hasta)}, '*');
 }
 
 // La vista abierta, el estado de los precios y los botones del encabezado, que adentro de bonosAR
@@ -2603,7 +2662,7 @@ async function curvaDeRueda(fecha){
     .forEach(o=>(por[o.ticker]=por[o.ticker]||[]).push(o));
   return Object.keys(por).map(tk=>{
     const b=bondPorTicker(tk), p=precioPorRueda(por[tk])[0];
-    const t=b && b.moneda!=='DL' && !b.soberano && p ? tasasAl(b,p[1],fecha) : null;
+    const t=b && b.moneda!=='DL' && !b.soberano && !b.provincia && p ? tasasAl(b,p[1],fecha) : null;
     return t ? {ticker:tk, precio:p[1], ...t} : null;
   }).filter(Boolean);
 }
@@ -2644,8 +2703,8 @@ async function loadLastTraded(){
 }
 
 // Ticker con el que el bono figura en market_ops y fci_tenencias: la especie en pesos. En
-// las ONs es la forma en O (YMCID → YMCIO); en los soberanos, el ticker sin sufijo (GD30).
-function canonTk(b){ return b.soberano ? b.ticker : b.ticker.slice(0,-1)+'O'; }
+// las ONs es la forma en O (YMCID → YMCIO); en los soberanos y las provincias, el ticker sin sufijo (GD30).
+function canonTk(b){ return (b.soberano||b.provincia) ? b.ticker : b.ticker.slice(0,-1)+'O'; }
 
 // Las carteras de los FCI nombran cada activo "COR USD Emisor Clase (TICKER)". Estos vienen sin
 // el ticker o con el ticker mal escrito: sin esta tabla el bono no aparece en ningún fondo.
@@ -3362,7 +3421,7 @@ function buildRatingsDraft(){
   const draft = {};
   Object.entries(RATINGS).forEach(([k,v])=>{ draft[k]={label:v.label||k, rating:v.rating||'', sector:v.sector||'', subsector:v.subsector||''}; });
   (bonds||[]).forEach(b=>{
-    if(b.soberano) return;               // el editor es de emisores corporativos
+    if(b.soberano||b.provincia) return;  // el editor es de emisores corporativos
     const k = emisorKey(b);
     if(!k) return;
     if(!draft[k]) draft[k] = { label:(ISSUER_LABELS[k]||b.emisor||k), rating:'', sector:'', subsector:'' };
@@ -3479,10 +3538,12 @@ function fMatch(set, val){
   return set.has(val);
 }
 
-// ¿El bono va en la pestaña `t`? DL y HD son ONs; SOB, los soberanos en dólares.
+// ¿El bono va en la pestaña `t`? DL y HD son ONs; SOB, los soberanos en dólares; PROV, las
+// provincias en dólares (también las dólar pagaderas en pesos).
 function esDelTipo(b, t=activeType){
   if(t==='SOB') return !!b.soberano;
-  if(b.soberano) return false;
+  if(t==='PROV') return !!b.provincia;
+  if(b.soberano||b.provincia) return false;
   return t==='DL' ? b.moneda==='DL' : b.moneda!=='DL';
 }
 
@@ -3540,7 +3601,7 @@ function buildSubsectorFilter(){
   const subs=[...new Set(bonds.filter(b=>esDelTipo(b) && fMatch(F.sector,b.sector)).map(b=>b.subsector).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'es'));
   [...F.subsector].forEach(v=>{ if(v!=='all' && !subs.includes(v)) subs.push(v); });   // lo elegido no desaparece
-  row.hidden = activeType==='SOB' || !subs.length;
+  row.hidden = activeType==='SOB' || activeType==='PROV' || !subs.length;
   wrap.innerHTML=`<button class="fb ${F.subsector.has('all')?'on':''}" data-f="subsector" data-v="all" onclick="onSubsectorFb('all')">Todos</button>`
     + subs.map(s=>`<button class="fb ${F.subsector.has(s)?'on':''}" data-f="subsector" data-v="${_escA(s)}" onclick="onSubsectorFb(this.dataset.v)">${_escA(s)}</button>`).join('');
 }
@@ -3579,12 +3640,14 @@ function setTypeTab(type){
   });
   document.getElementById('srch').value='';
   // Filas de filtros según la pestaña: legislación y jurisdicción solo en dólar (HD y
-  // soberanos); emisor, sector, callable y crédito no aplican a los soberanos.
-  const isHD=type!=='DL', isSob=type==='SOB';
+  // soberanos y provincias); emisor, sector, callable y crédito no aplican a los soberanos, y
+  // en las provincias sólo el emisor.
+  const isHD=type!=='DL', isSob=type==='SOB', isProv=type==='PROV';
   document.getElementById('filter-row-leg').style.display=isHD?'':'none';
   document.getElementById('filter-row-jur').style.display=isHD?'':'none';
   ['emisor','sector','call','rating'].forEach(k=>{
-    const r=document.getElementById('filter-row-'+k); if(r) r.style.display=isSob?'none':''; });
+    const r=document.getElementById('filter-row-'+k);
+    if(r) r.style.display=(isSob || (isProv && k!=='emisor'))?'none':''; });
   // Style type tab buttons
   document.querySelectorAll('.typetab').forEach(b=>{
     const active=b.id==='typetab-'+type.toLowerCase();
@@ -3741,7 +3804,7 @@ function render(){
 
     // ── Build tds in COL_DEFS order ───────────────────────────────────────────
     const cells={
-      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${b.soberano?'':`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
+      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${(b.soberano||b.provincia)?'':`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
       emisor:   `<span style="color:var(--text2);font-size:var(--fs11)">${b.emisor}</span>`,
       sector:   `<span class="badge ${sc}">${b.sector}</span>`,
       subsector:`<span style="color:var(--text2);font-size:var(--fs10)">${b.subsector||'—'}</span>`,
@@ -4016,7 +4079,7 @@ function exportarExcel(){
   const titulo=c=> (c.id==='bid'||c.id==='ask') ? c.label+' ('+moneda+')' : c.id==='dur' ? 'Duration (años)' : c.label;
   const ahora=new Date(), rueda=ruedaDe(ahora), dos=n=>String(n).padStart(2,'0');
   const cuando=_fmtDMY(dkey(ahora))+' '+dos(ahora.getHours())+':'+dos(ahora.getMinutes());
-  const pestana={HD:'Hard dollar', DL:'Dollar linked', SOB:'Soberanos'}[activeType]||activeType;
+  const pestana={HD:'Hard dollar', DL:'Dollar linked', SOB:'Soberanos', PROV:'Provincias'}[activeType]||activeType;
   const hist=filas.filter(b=>b.priceSrc==='hist').length;
   const encabezado='Bonos '+pestana+' · precios y tasas al '+_fmtDMY(rueda)+' · precios en '+moneda
     +' · exportado el '+cuando+(hist?' · '+hist+' sin bid/offer: tasa de la última operación (ver "Precio al")':'');
@@ -5269,7 +5332,7 @@ function openPanel(bond) {
     sub.textContent = bond.ticker + ' · ' + bond.sector + ' · ' + bond.moneda
       + (bond.circ!=null ? ' · US$ ' + fmtCirc(bond.circ) + ' en circulación' : '');
     sub.title = bond.circ!=null ? circTitle(bond.circInfo) : ''; }
-  document.getElementById('calc-panel').classList.toggle('soberano', !!bond.soberano);
+  document.getElementById('calc-panel').classList.toggle('soberano', !!(bond.soberano||bond.provincia));
   pintarTramosCupon(bond);
   // Bono sin bid/offer: mostrar la última operación (fecha · precio · tasa)
   showLastOp(bond);
@@ -6621,7 +6684,7 @@ const LS_CALC ='bonoscorp_calc_v1';
 function persistBonds(){
   // Solo guarda los campos de metadata (no precios de mercado efímeros). Los soberanos no:
   // salen siempre de SOBERANOS.
-  const toSave=bonds.filter(b=>!b.soberano).map(b=>({
+  const toSave=bonds.filter(b=>!b.soberano&&!b.provincia).map(b=>({
     ticker:b.ticker,emisor:b.emisor,sector:b.sector,moneda:b.moneda,
     leg:b.leg,jur:b.jur,venc:b.venc,callable:b.callable,
     cupon:b.cupon,tipo_cupon:b.tipo_cupon,periodicidad:b.periodicidad,
@@ -6799,7 +6862,7 @@ async function saveBondChanges(){
   if(!ACTIVE_TK)return;
   const b=bonds.find(x=>x.ticker===ACTIVE_TK);
   if(!b){return;}
-  if(b.soberano){ exitEditMode(); return; }   // condiciones fijas: no van a la tabla de ONs
+  if(b.soberano||b.provincia){ exitEditMode(); return; }   // condiciones fijas: no van a la tabla de ONs
   // Leer todos los campos del formulario y actualizar el bond object
   b.emisor        = document.getElementById('fi-emisor').value.trim()||b.emisor;
   b.fecha_emision = document.getElementById('fi-emision').value||b.fecha_emision||'';
@@ -11185,7 +11248,7 @@ function getAllFlows(){
   const flows = []; // {fecha, ticker, emisor, tipo:'CPN'|'AMT', pct, vn_mm}
 
   bonds.forEach(b => {
-    if(b.soberano) return;                 // el calendario de pagos es de las ONs
+    if(b.soberano||b.provincia) return;    // el calendario de pagos es de las ONs
     if(!b.venc || !b.fecha_inicio_int) return;
     const emD  = b.fecha_emision   ? new Date(b.fecha_emision+'T12:00:00')   : new Date(b.fecha_inicio_int+'T12:00:00');
     const iiD  = new Date(b.fecha_inicio_int+'T12:00:00');

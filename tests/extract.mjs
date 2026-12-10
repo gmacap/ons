@@ -61,7 +61,7 @@ const EXPORTA = [
   'buildSchedule', 'activeCallScenarios', 'buildCallCF', 'applySettlement',
   'calcTIR', 'tirToTNA', 'tnaBase', 'adjustDate', 'yearFrac', 'callYield', '_rankYTC',
   'esFinDeMes', 'addMonths', 'primerCupon', 'tnaToTIR', 'setModoTNA', 'tasaCupon',
-  'SOBERANOS', 'cuponDe',
+  'SOBERANOS', 'cuponDe', 'PROVINCIAS', 'fichaProvincia', 'esDelTipo',
   // curva TIR vs duration
   'YC_COL', 'YC_SOB', 'NS_LAMBDAS', 'esPuntoSano', 'familiaSob', 'nsFactores', 'valorNS', 'ajusteNS',
   'tirEnCurva', 'muestrearNS', 'curvasSoberanas', 'spreadSob', 'ycClave', 'ycGrupos', 'ycActivos', 'marcaSVG',
@@ -81,7 +81,7 @@ const EXPORTA = [
   // filtros de ON en Movimientos de FCI
   'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
   // datos para bonosAR y de bonosAR
-  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs',
+  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs', 'canonTk',
 ];
 
 export async function cargar() {
@@ -105,6 +105,9 @@ export async function cargar() {
     func(src, 'cuponDe'),
     constante(src, 'SOBERANOS'),
     func(src, 'fichaSoberano'),
+    constante(src, 'PROVINCIAS'),
+    func(src, 'fichaProvincia'),
+    func(src, 'esDelTipo'),
     func(src, 'soberanosNuevos'),
     func(src, 'buildSchedule'),
     linea(src, 'const YC_COL'),
