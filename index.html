@@ -1803,7 +1803,10 @@ const Catalog = (() => {
 
 // ── Ratings crediticios por EMISOR ───────────────────────────────────────────
 // Clave canónica de emisor (normaliza mayúsculas, acentos, S.A., nombre corto)
-const EMISOR_ALIAS = { pampaenergia:'pampa', vistaenergyargentina:'vista', telecomargentina:'telecom', aa200:'aa2000' };
+// Los cuatro últimos son los nombres con que Crédito $ de bonosAR escribe emisores que acá ya
+// existen: bonosAR lee esta misma tabla de ratings y busca con la misma clave.
+const EMISOR_ALIAS = { pampaenergia:'pampa', vistaenergyargentina:'vista', telecomargentina:'telecom', aa200:'aa2000',
+  banconacion:'bna', icbc:'bancoicbc', naranja:'tarjetanaranja', credicuotas:'credicuotasconsumo' };
 function _emisorBase(e){
   return String(e||'').toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g,'')      // sin acentos
@@ -3419,7 +3422,17 @@ function onAdminClick(){
 
 // ── Editor admin de Ratings por emisor ───────────────────────────────────────
 let _ratingsDraft = {}; // issuer_key -> {label, rating, sector, subsector}
-function buildRatingsDraft(){
+// Los emisores corporativos de Crédito $ (bonosAR, mismo sitio): se califican acá, así las dos
+// secciones usan la misma lista. Si no se puede leer, el editor sigue con los de acá.
+let _emisoresPesos = null;
+function emisoresPesos(){
+  if(!_emisoresPesos) _emisoresPesos = fetch('https://gmacap.github.io/bonos-ar/credito_pesos.json', {cache:'no-cache'})
+    .then(r => r.ok ? r.json() : null)
+    .then(d => [...new Set(((d && d.bonos) || []).filter(b => b.tipo==='Corporativo').map(b => b.emisor))])
+    .catch(() => { _emisoresPesos = null; return []; });
+  return _emisoresPesos;
+}
+function buildRatingsDraft(pesos){
   // Unión de: emisores en RATINGS + emisores presentes en los bonos cargados
   const draft = {};
   Object.entries(RATINGS).forEach(([k,v])=>{ draft[k]={label:v.label||k, rating:v.rating||'', sector:v.sector||'', subsector:v.subsector||''}; });
@@ -3431,11 +3444,15 @@ function buildRatingsDraft(){
     // Sembrar el sector desde el bono si el emisor todavía no tiene uno guardado
     if(!draft[k].sector && b.sector) draft[k].sector = b.sector;
   });
+  (pesos||[]).forEach(e => {
+    const k = normEmisor(e);
+    if(k && !draft[k]) draft[k] = { label:(ISSUER_LABELS[k]||e), rating:'', sector:'', subsector:'' };
+  });
   return draft;
 }
-function openRatingsModal(){
+async function openRatingsModal(){
   if(!Catalog.isLoggedIn()){ showWarn('Iniciá sesión como admin para editar ratings.'); return; }
-  _ratingsDraft = buildRatingsDraft();
+  _ratingsDraft = buildRatingsDraft(await emisoresPesos());
   document.getElementById('ratings-status').textContent='';
   document.getElementById('ratings-search').value='';
   document.getElementById('ratings-sub-aviso').hidden = Catalog.hasSubsector();
