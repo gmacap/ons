@@ -249,7 +249,7 @@ th .th-inner>*:first-child{overflow:hidden;text-overflow:ellipsis;}
 .b-cer{background:color-mix(in srgb,var(--info) 10%,transparent);color:var(--info);border:1px solid color-mix(in srgb,var(--info) 20%,transparent);}
 .badge::before{content:'';display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--c,var(--text3));vertical-align:1px;}
 .s-e{--c:#d95926;}.s-f{--c:#3987e5;}.s-i{--c:#7a4aba;}.s-c{--c:#199e70;}.s-prov{--c:#b5892a;}
-/* Soberanos y provincias: condiciones fijas (SOBERANOS y PROVINCIAS en el código), no se editan ni se borran del catálogo */
+/* Soberanos y provincias: condiciones fijas (SOBERANOS y PROVINCIAS en el código), no se editan. El admin los saca de la lista con el ✕ (tabla bonos_ocultos) */
 #calc-panel.soberano .btn-edit-bond{display:none!important;}
 .cupon-steps{font-size:var(--fs8);color:var(--text3);margin-top:3px;line-height:1.45;}
 .cupon-steps b{color:var(--text2);font-weight:500;}
@@ -505,6 +505,12 @@ body.remote-only:not(.admin-mode) .hday-del {
 .btn-del-bond{background:none;border:none;color:var(--text3);font-size:var(--fs11);cursor:pointer;padding:0 2px;line-height:1;opacity:0;transition:opacity .15s,color .15s;}
 tr:hover .btn-del-bond{opacity:1;}
 .btn-del-bond:hover{color:var(--danger);}
+.mb-aviso-dl{font-size:var(--fs9);color:var(--warn);margin-top:4px;line-height:1.5;}
+.mb-ocultos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs10);color:var(--text3);margin-top:10px;}
+.mb-ocultos[hidden]{display:none;}
+.mb-oc{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--border2);border-radius:3px;padding:2px 4px 2px 7px;font-family:var(--mono);}
+.mb-oc button{background:none;border:none;color:var(--text3);cursor:pointer;font-size:var(--fs10);padding:1px 4px;}
+.mb-oc button:hover{color:var(--accent);}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
@@ -824,7 +830,8 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
   </div>
   <!-- ── Pestañas tipo bono DL / HD ──────────────────────────────── -->
   <div id="type-tabs" class="tira">
-    <button id="typetab-dl" onclick="setTypeTab('DL')" class="typetab ycb">DL · Dollar Linked</button>
+    <!-- Los dollar linked se pasaron a Crédito $ de bonosAR (11/12/2026): la pestaña DL ya no se muestra. -->
+    <button id="typetab-dl" onclick="setTypeTab('DL')" class="typetab ycb" hidden>DL · Dollar Linked</button>
     <button id="typetab-hd" onclick="setTypeTab('HD')" class="typetab ycb">HD · Hard Dollar</button>
     <button id="typetab-sob" onclick="setTypeTab('SOB')" class="typetab ycb" title="Bonares y Globales del Tesoro Nacional en dólares">SOB · Soberanos</button>
     <button id="typetab-prov" onclick="setTypeTab('PROV')" class="typetab ycb" title="Provincias y Ciudad de Buenos Aires en dólares">PROV · Provincias</button>
@@ -1222,7 +1229,8 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
           <input class="form-input" id="mb-emisor-new" type="text" placeholder="Nombre del nuevo emisor" style="display:none;margin-top:6px;">
         </div>
         <div class="form-group"><label class="form-label" for="mb-moneda">Moneda</label>
-          <select class="form-select" id="mb-moneda" onchange="onMbMonedaChange()"><option>DL</option><option>USD</option><option>ARS</option><option>CER</option></select></div>
+          <select class="form-select" id="mb-moneda" onchange="onMbMonedaChange()"><option>USD</option><option>DL</option><option>ARS</option><option>CER</option></select>
+          <div class="mb-aviso-dl" id="mb-aviso-dl" hidden>Los dollar linked se ven en Crédito $ de bonosAR: cargalos con el "+ Nuevo bono" de allá. Acá quedarían ocultos.</div></div>
         <!-- Legislación y jurisdicción de pago: características del bono.
              En DL siempre Argentina/Argentina (se bloquean automáticamente). -->
         <div class="form-group"><label class="form-label" for="mb-leg">Legislación</label>
@@ -1266,6 +1274,7 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
         <div><button type="button" class="btn-sm add" onclick="addMbCallRow()">+ Agregar condición</button></div>
       </div>
       <p class="modal-note">* obligatorios. Si amortiza en cuotas, cargá el cronograma acá: el generador arma cuotas iguales y lo que falte para el 100% se paga al vencimiento.</p>
+      <div class="mb-ocultos" id="mb-ocultos" hidden></div>
     </div>
     <div class="modal-foot">
       <button class="btn-secondary" id="mb-btn-descartar" hidden onclick="descartarBorrador(_borrActual&&_borrActual.id)" style="margin-right:auto">Descartar</button>
@@ -1788,6 +1797,31 @@ const Catalog = (() => {
     return { ok:true };
   }
 
+  // ── Soberanos y provincias sacados de la lista (tabla bonos_ocultos, ver bonos_ocultos.sql) ──
+  // null si la tabla no existe: la página sigue igual y el ✕ de esos bonos lo avisa.
+  async function loadOcultos(){
+    if(!isRemote || !client) return [];
+    try {
+      const { data, error } = await client.from('bonos_ocultos').select('ticker,fecha').order('ticker');
+      if(error){ console.warn('[Catalog] loadOcultos:', error?.message); return null; }
+      return (data||[]).map(r => ({ticker:r.ticker, fecha:String(r.fecha||'').substring(0,10)}));
+    } catch(e){ console.warn('[Catalog] loadOcultos ex:', e?.message); return null; }
+  }
+  async function ocultar(ticker){
+    if(!isRemote || !client) return { ok:false, error:'Sin Supabase configurado' };
+    if(!session) return { ok:false, error:'No estás logueado como admin' };
+    const { error } = await client.from('bonos_ocultos').upsert({ ticker });
+    if(error){ console.error('[Catalog] ocultar error:', error); return {ok:false, error:error.message}; }
+    return { ok:true };
+  }
+  async function mostrar(ticker){
+    if(!isRemote || !client) return { ok:false, error:'Sin Supabase configurado' };
+    if(!session) return { ok:false, error:'No estás logueado como admin' };
+    const { error } = await client.from('bonos_ocultos').delete().eq('ticker', ticker);
+    if(error){ console.error('[Catalog] mostrar error:', error); return {ok:false, error:error.message}; }
+    return { ok:true };
+  }
+
   // Cliente de supabase-js CON la sesión vigente, para las tablas cuya RLS solo deja
   // leer a usuarios autenticados (las del tablero de valor relativo). null sin login.
   function db(){ return (isRemote && client && session) ? client : null; }
@@ -1796,6 +1830,7 @@ const Catalog = (() => {
     isRemote, init, loadAll, upsert, remove,
     loadRatings, upsertRating, hasSubsector:()=>_hasSubsector,
     loadFeriados, addFeriadoRemote, deleteFeriadoRemote,
+    loadOcultos, ocultar, mostrar,
     login, logout, isLoggedIn, currentEmail,
     onAuthChange, onCatalogChange, db
   };
@@ -2099,7 +2134,7 @@ async function aplicarBonosAR(){
   _comunPrevio=k;
   if(cambio) rebuildHolidaySet();
   if(!bonds.length) return;
-  const faltan=soberanosNuevos(d.soberanos).some(s => !bonds.some(b => b.ticker===s.ticker)
+  const faltan=soberanosNuevos(d.soberanos).some(s => !esOculto(s.ticker) && !bonds.some(b => b.ticker===s.ticker)
                                                    && new Date(s.venc+'T12:00:00') >= new Date());
   if(faltan) await reloadCatalog({preserveRuntime:true});
   if(cambio){
@@ -2145,6 +2180,10 @@ loadUserBondTickers();
 // ── Inicialización de bonds (asincrónica si Supabase está configurado) ──
 // Empieza vacío. Se llena con `bonds = await Catalog.loadAll()` antes del primer fetch.
 let bonds = [];
+// Soberanos y provincias que el admin sacó de la lista (tabla bonos_ocultos): [{ticker, fecha}].
+// null si la tabla todavía no existe (bonos_ocultos.sql sin correr).
+let OCULTOS = [];
+const esOculto = tk => Array.isArray(OCULTOS) && OCULTOS.some(o => o.ticker===tk);
 
 // Re-hidratar preservando el estado runtime (precios, TIR, manual override)
 async function reloadCatalog(opts){
@@ -2165,9 +2204,11 @@ async function reloadCatalog(opts){
       };
     });
   }
-  const catalog = await Catalog.loadAll();
+  const [catalog, ocultos] = await Promise.all([Catalog.loadAll(), Catalog.loadOcultos()]);
+  OCULTOS = ocultos;
   const today = new Date(); today.setHours(0,0,0,0);
-  bonds = catalog.concat(SOBERANOS, soberanosNuevos(DE_BONOSAR.soberanos), PROVINCIAS)   // no están en Supabase (ver SOBERANOS y PROVINCIAS)
+  const fijos = [...SOBERANOS, ...soberanosNuevos(DE_BONOSAR.soberanos), ...PROVINCIAS].filter(m => !esOculto(m.ticker));
+  bonds = catalog.concat(fijos)   // no están en Supabase (ver SOBERANOS y PROVINCIAS); sin los que el admin sacó
     .map(m => ({
       ticker: m.ticker, ...m,
       amortSched: Array.isArray(m.amortSched) ? m.amortSched.map(a=>({...a})) : [],
@@ -3558,9 +3599,12 @@ function fMatch(set, val){
   return set.has(val);
 }
 
-// ¿El bono va en la pestaña `t`? DL y HD son ONs; SOB, los soberanos en dólares; PROV, las
-// provincias en dólares (también las dólar pagaderas en pesos).
+// ¿El bono va en la pestaña `t`? HD son las ONs; SOB, los soberanos en dólares; PROV, las
+// provincias en dólares. Los dollar linked (ONs, provincias pagaderas en pesos y soberanos DL)
+// se pasaron a Crédito $ de bonosAR el 11/12/2026: no van en ninguna pestaña, pero siguen
+// cargados para lo que bonosAR toma de acá (Cartera, Riesgo).
 function esDelTipo(b, t=activeType){
+  if(b.moneda==='DL') return false;
   if(t==='SOB') return !!b.soberano;
   if(t==='PROV') return !!b.provincia;
   if(b.soberano||b.provincia) return false;
@@ -3824,7 +3868,7 @@ function render(){
 
     // ── Build tds in COL_DEFS order ───────────────────────────────────────────
     const cells={
-      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${(b.soberano||b.provincia)?'':`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
+      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${(b.soberano||b.provincia)?`<button class="btn-del-bond" title="Sacarlo de la lista (admin)" onclick="event.stopPropagation();ocultarFijo('${b.ticker}')">✕</button>`:`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
       emisor:   `<span style="color:var(--text2);font-size:var(--fs11)">${b.emisor}</span>`,
       sector:   `<span class="badge ${sc}">${b.sector}</span>`,
       subsector:`<span style="color:var(--text2);font-size:var(--fs10)">${b.subsector||'—'}</span>`,
@@ -5964,6 +6008,8 @@ function openAddModal(){
   salirModoBorrador();
   document.getElementById('modal-bond-title').textContent='Agregar nuevo bono';
   ['mb-ticker','mb-cupon'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mb-moneda').value='USD';
+  pintarOcultos();
   document.getElementById('mb-callable').value='No';
   setMbCallRows([]);
   document.getElementById('mb-amort').value='bullet';
@@ -6000,6 +6046,7 @@ function onMbMonedaChange(){
   } else {
     leg.disabled=false; jur.disabled=false;
   }
+  const av=document.getElementById('mb-aviso-dl'); if(av) av.hidden=moneda!=='DL';
 }
 
 // ── Panel edit mode ───────────────────────────────────────────────────────────
@@ -6106,6 +6153,39 @@ async function deleteUserBond(tk){
   document.getElementById('total-count').textContent=bonds.length;
   render();
 }
+// Soberanos y provincias: sus condiciones están en el código, así que no se borran: el admin los
+// saca de la lista (tabla bonos_ocultos) y desde "+ Nuevo bono" los vuelve a poner.
+async function ocultarFijo(tk){
+  if(!Catalog.isLoggedIn()){ showErr('Iniciá sesión como admin para sacar bonos de la lista.'); return; }
+  if(OCULTOS===null){ showErr('Falta crear la tabla bonos_ocultos en la base: correr bonos_ocultos.sql en el SQL Editor de Supabase.'); return; }
+  if(!confirm(`¿Sacar ${tk} de la lista? Deja de verse para todo el equipo. Se vuelve a poner desde "+ Nuevo bono".`)) return;
+  const r = await Catalog.ocultar(tk);
+  if(!r.ok){ showErr(`No se pudo sacar ${tk}: ${r.error}`); return; }
+  OCULTOS = OCULTOS.filter(o => o.ticker!==tk).concat([{ticker:tk, fecha:new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'})}]);
+  bonds = bonds.filter(b => b.ticker!==tk);
+  if(ACTIVE_TK===tk){ ACTIVE_TK=null; document.getElementById('calc-panel').classList.remove('open'); }
+  document.getElementById('total-count').textContent=bonds.length;
+  showSuc(`✓ ${tk} salió de la lista.`);
+  render();
+}
+async function mostrarFijo(tk){
+  const r = await Catalog.mostrar(tk);
+  if(!r.ok){ showErr(`No se pudo volver a poner ${tk}: ${r.error}`); return; }
+  OCULTOS = (OCULTOS||[]).filter(o => o.ticker!==tk);
+  pintarOcultos();
+  await reloadCatalog({preserveRuntime:true});
+  showSuc(`✓ ${tk} volvió a la lista.`);
+}
+// Los sacados, al pie de "+ Nuevo bono": cada uno se vuelve a poner con ↺.
+function pintarOcultos(){
+  const el=document.getElementById('mb-ocultos');
+  if(!el) return;
+  const l=Array.isArray(OCULTOS) ? OCULTOS : [];
+  el.hidden=!l.length;
+  el.innerHTML=l.length ? 'Sacados de la lista: '+l.map(o=>
+    `<span class="mb-oc" title="Sacado el ${o.fecha.split('-').reverse().join('/')}">${escA(o.ticker)}<button type="button" onclick="mostrarFijo('${o.ticker}')" title="Volver a ponerlo en la lista">↺</button></span>`).join('') : '';
+}
+
 // Bono armado con lo que dice la ficha (alta manual o borrador de una emisión nueva).
 // null si faltan los obligatorios.
 function leerFichaBono(){
@@ -8630,7 +8710,8 @@ const OPS = (function(){
     let path='/market_ops?order=fecha.asc,ticker.asc';
     if(f) path+='&fecha=gte.'+f;
     if(t) path+='&fecha=lte.'+t;
-    const rows=await qAll(path);
+    // Las ONs DLK se pasaron a Crédito $ de bonosAR (11/12/2026): sus operaciones ya no van acá.
+    const rows=(await qAll(path)).filter(r=>r.tipo!=='DLK');
     rows.forEach(r=>{ r._tnaCupon=r.tna; r.tna=tnaOp(r); });      // TNA en la base elegida
     dayMapped=rows.map(mapRow);
     // Fecha de vencimiento desde el catálogo de bonos (market_ops solo guarda el año)
@@ -8663,7 +8744,8 @@ const OPS = (function(){
     let path='/market_ops?select=fecha,ticker,emisor,tipo,leg,jur,rating,sector,anio_vto,monto,tir,tna,outlier,fuente&order=fecha.asc';
     if(dateFrom) path+='&fecha=gte.'+dateFrom;
     if(dateTo) path+='&fecha=lte.'+dateTo;
-    const rows=await qAll(path);
+    // Las ONs DLK se pasaron a Crédito $ de bonosAR (11/12/2026): sus operaciones ya no van acá.
+    const rows=(await qAll(path)).filter(r=>r.tipo!=='DLK');
     rows.forEach(r=>{ r._tnaCupon=r.tna; r.tna=tnaOp(r); });      // TNA en la base elegida
     rangeRaw=rows; rangeMapped=rows.map(mapRow);
     buildSerieSecSelector(); buildFilters(); renderSerie();
@@ -8865,7 +8947,7 @@ body.lic-mode #view-lic{display:block}
 
 <div id="view-lic">
   <h1 class="lic-h">Licitaciones primarias · MAE</h1>
-  <p class="lic-note">Calendario de colocaciones del MAE <span id="lic-de-moneda">en dólares y dollar linked</span>: ONs, provincias, Tesoro y fideicomisos. El MAE anuncia cada licitación pocos días antes; la corrida diaria baja el detalle y los resultados (monto adjudicado, tasa, margen o precio de corte), con historia desde enero de 2026. Las ONs que ya tienen calculadora se abren desde el detalle.</p>
+  <p class="lic-note">Calendario de colocaciones del MAE <span id="lic-de-moneda">en dólares</span>: ONs, provincias, Tesoro y fideicomisos. El MAE anuncia cada licitación pocos días antes; la corrida diaria baja el detalle y los resultados (monto adjudicado, tasa, margen o precio de corte), con historia desde enero de 2026. Las ONs que ya tienen calculadora se abren desde el detalle.</p>
   <div class="lic-bar">
     <div class="lic-seg" role="group" aria-label="Vista">
       <button class="lic-btn" id="lic-v-cal" onclick="LICIT.setVista('cal')">Calendario</button>
@@ -9065,10 +9147,11 @@ const LICIT=(function(){
   const MON_TAG={USD:'US$',DL:'DL',ARS:'$'};
   const MON_TXT={USD:'Dólares',DL:'Dólar linked',ARS:'Pesos'};
   let filas=null, cargando=null, error=null;
-  // Crédito USD ve las licitaciones en dólares y las dollar linked; Crédito $, las en pesos.
-  // `todas` es lo que vino del MAE; `filas`, lo de la sección (las sin moneda no van en ninguna).
-  const SECCION_MON={USD:['USD','DL'], ARS:['ARS']};
-  const SECCION_TXT={USD:'en dólares y dollar linked', ARS:'en pesos'};
+  // Crédito USD ve las licitaciones en dólares; Crédito $, las en pesos y las dollar linked (los
+  // DL se pasaron a Crédito $ el 11/12/2026). `todas` es lo que vino del MAE; `filas`, lo de la
+  // sección (las sin moneda no van en ninguna).
+  const SECCION_MON={USD:['USD'], ARS:['ARS','DL']};
+  const SECCION_TXT={USD:'en dólares', ARS:'en pesos y dollar linked'};
   let seccion='USD', todas=null;
   const deSeccion=f=>f.filter(r=>SECCION_MON[seccion].includes(r._mon));
   let vista='cal', anio=0, mes=0, selId=null, diaSel=null;

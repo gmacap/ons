@@ -96,14 +96,16 @@ test('ley, moneda y marcas', () => {
   assert.equal(prov('CH24D').simMep, null, 'CH24D va a mano: el precio en dólares de BYMA no sirve');
 });
 
-test('esDelTipo: las provincias van sólo en PROV', () => {
+// Los dollar linked (ONs y provincias pagaderas en pesos) se pasaron a Crédito $ de bonosAR el
+// 11/12/2026: siguen cargados pero no van en ninguna pestaña.
+test('esDelTipo: las provincias van sólo en PROV y los dollar linked en ninguna', () => {
   const p = prov('BA37D'), dl = prov('PBN27'), s = B.SOBERANOS[0];
   const on = { ticker: 'YMCID', moneda: 'USD' }, ondl = { ticker: 'AER5O', moneda: 'DL' };
   assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(p, t)), [false, false, false, true]);
-  assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(dl, t)), [false, false, false, true]);
+  assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(dl, t)), [false, false, false, false]);
   assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(s, t)), [false, false, true, false]);
   assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(on, t)), [true, false, false, false]);
-  assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(ondl, t)), [false, true, false, false]);
+  assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(ondl, t)), [false, false, false, false]);
 });
 
 test('canonTk: la provincia queda con su ticker', () => {
