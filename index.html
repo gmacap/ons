@@ -1810,8 +1810,9 @@ const Catalog = (() => {
   async function ocultar(ticker){
     if(!isRemote || !client) return { ok:false, error:'Sin Supabase configurado' };
     if(!session) return { ok:false, error:'No estás logueado como admin' };
-    const { error } = await client.from('bonos_ocultos').upsert({ ticker });
-    if(error){ console.error('[Catalog] ocultar error:', error); return {ok:false, error:error.message}; }
+    // insert y no upsert: la RLS de bonos_ocultos no tiene política de update. Si ya estaba, listo.
+    const { error } = await client.from('bonos_ocultos').insert({ ticker });
+    if(error && error.code!=='23505'){ console.error('[Catalog] ocultar error:', error); return {ok:false, error:error.message}; }
     return { ok:true };
   }
   async function mostrar(ticker){
