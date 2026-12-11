@@ -134,6 +134,19 @@ test('tipoDeCatalogo: el sector de la tabla marca provincias y soberanos', () =>
   assert.equal(B.canonTk(p), 'XX35');
 });
 
+// Los símbolos de data912: la base de Equivalencias de bonosAR pisa la regla campo por campo.
+test('simbolosDe: regla por tipo y la base de Equivalencias manda', () => {
+  const on = { ticker: 'YMCIO', moneda: 'USD' }, s = B.SOBERANOS.find(b => b.ticker === 'GD30');
+  assert.deepEqual(B.simbolosDe(on, []).regla, { ars: 'YMCIO', mep: 'YMCID', cable: 'YMCIC' });
+  assert.deepEqual(B.simbolosDe(s, []).regla, { ars: 'GD30', mep: 'GD30D', cable: 'GD30C' });
+  assert.deepEqual(B.simbolosDe(prov('BA37D'), []).regla, { ars: 'BA37D', mep: 'BA7DD', cable: 'BA7DC' });
+  assert.deepEqual(B.simbolosDe(prov('PMM29'), []).regla, { ars: 'PMM29', mep: 'PM29D', cable: 'PM29C' });
+  assert.deepEqual(B.simbolosDe(prov('TFU27'), []).regla, { ars: 'TFU27', mep: null, cable: null });
+  const x = B.simbolosDe(prov('TFU27'), [{ ticker: 'TFU27', ars: '', mep: 'TF27D', cable: '' }]);
+  assert.equal(x.enBase, true); assert.equal(x.mep, 'TF27D'); assert.equal(x.ars, 'TFU27'); assert.equal(x.cable, null);
+  assert.equal(B.simbolosDe(on, [{ ticker: 'OTRO', mep: 'ZZZ' }]).enBase, false);
+});
+
 test('canonTk: la provincia queda con su ticker', () => {
   assert.equal(B.canonTk(prov('BA37D')), 'BA37D');
   assert.equal(B.canonTk(prov('CO32')), 'CO32');

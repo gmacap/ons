@@ -81,7 +81,7 @@ const EXPORTA = [
   // filtros de ON en Movimientos de FCI
   'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
   // datos para bonosAR y de bonosAR
-  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs', 'canonTk',
+  'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs', 'canonTk', 'simbolosDe',
 ];
 
 export async function cargar() {
@@ -153,7 +153,7 @@ export async function cargar() {
     'function flujosDe(b){ return b._flujos; }',
     'let DE_BONOSAR = {liq:null, dolar:[]};',
     'function setDeBonosAR(d){ DE_BONOSAR = d; }',
-    ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio', 'liquidacion', 'dolarProy', 'tirEnPesos', 'canonTk', 'agendaONs'].map(n => func(src, n)),
+    ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio', 'liquidacion', 'dolarProy', 'tirEnPesos', 'canonTk', 'simbolosDe', 'agendaONs'].map(n => func(src, n)),
     `export { ${EXPORTA.join(', ')}, YTC_DIAS_CORTO };`,
   ];
   const mod = partes.join('\n\n');

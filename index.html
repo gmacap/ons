@@ -616,14 +616,15 @@ function irASeccion(s){                          // para un bonosAR viejo, que a
 }
 let _pidioBonosAR = false;
 // a3500 {valor, fuente} · soberanos que esta página no tiene · liq, la fecha de liquidación ·
-// feriados · dolar, el de Proyecciones: [fecha, valor] (ver aplicarBonosAR)
-let DE_BONOSAR = {a3500:null, soberanos:[], liq:null, feriados:[], dolar:[]};
+// feriados · dolar, el de Proyecciones: [fecha, valor] (ver aplicarBonosAR) · equiv, la base de
+// Equivalencias de bonosAR: [{ticker, ars, mep, cable}] (ver simbolosDe)
+let DE_BONOSAR = {a3500:null, soberanos:[], liq:null, feriados:[], dolar:[], equiv:[]};
 window.addEventListener('message', async e=>{
   if(!EN_BONOSAR || e.source!==window.parent || !e.data) return;
   const d=e.data, lista=x=>Array.isArray(x)?x:[];
   if(d.ons==='datos'){ _pidioBonosAR=true; if(typeof mandarABonosAR==='function') mandarABonosAR(); }
   if(d.ons==='comun'){
-    DE_BONOSAR={a3500:d.a3500||null, soberanos:lista(d.soberanos), liq:d.liq||null, feriados:lista(d.feriados), dolar:lista(d.dolar)};
+    DE_BONOSAR={a3500:d.a3500||null, soberanos:lista(d.soberanos), liq:d.liq||null, feriados:lista(d.feriados), dolar:lista(d.dolar), equiv:lista(d.equiv)};
     if(typeof aplicarBonosAR==='function') aplicarBonosAR();
   }
   if(d.ons==='vista'){
@@ -632,7 +633,7 @@ window.addEventListener('message', async e=>{
     document.readyState==='complete' ? ir() : window.addEventListener('load', ir);
   }
   if(d.ons==='boton') document.querySelectorAll('header .hdr-btn')[d.i].click();
-  const pedido={historia:()=>historiaPrecios(d.tickers), rueda:()=>curvaDeRueda(d.fecha),
+  const pedido={historia:()=>historiaPrecios(d.tickers), rueda:()=>curvaDeRueda(d.fecha), simbolos:()=>simbolosParaBonosAR(),
     // Escribe en la base con la sesión de acá: sólo si lo pide bonosAR, que está en esta misma dirección
     feriado:async()=>{ const err=e.origin===location.origin ? await guardarFeriado(d.fecha,d.alta) : 'origen desconocido';
                        if(err) throw new Error(err); return true; }}[d.ons];
@@ -2103,7 +2104,7 @@ const PROVINCIAS = (()=>{
   P('CO35', 'CO35D', NY, 'Córdoba', 'USP79171AH01', '2026-02-03', '2026-08-03', '2035-02-03', 8.6, 6, [['2033-02-03',33], ['2034-02-03',33], ['2035-02-03',34]]),
   P('ERF25', 'EF25D', NY, 'Entre Ríos', 'USP37341AA50', '2017-02-08', '2021-08-08', '2028-08-08', 8.25, 6, [['2023-02-08',5], ['2023-08-08',5], ['2024-02-08',9], ['2024-08-08',9], ['2025-02-08',9], ['2025-08-08',9], ['2026-02-08',9], ['2026-08-08',9], ['2027-02-08',9], ['2027-08-08',9], ['2028-02-08',9], ['2028-08-08',9]]),
   P('ERM33', 'EM33D', AR, 'Entre Ríos', 'USP37341AC17', '2026-03-04', '2026-09-04', '2033-03-04', 9.55, 6, [['2031-03-04',33.33], ['2032-03-04',33.33], ['2033-03-04',33.34]]),
-  P('PMM29', null, NY, 'Mendoza', 'USP6480JAH07', '2020-10-05', '2021-09-19', '2029-03-19', 5.75, 6, [['2023-03-19',7.6923], ['2023-09-19',7.6923], ['2024-03-19',7.6923], ['2024-09-19',7.6923], ['2025-03-19',7.6923], ['2025-09-19',7.6923], ['2026-03-19',7.6923], ['2026-09-19',7.6923], ['2027-03-19',7.6923], ['2027-09-19',7.6923], ['2028-03-19',7.6923], ['2028-09-19',7.6923], ['2029-03-19',7.6924]]),
+  P('PMM29', 'PM29D', NY, 'Mendoza', 'USP6480JAH07', '2020-10-05', '2021-09-19', '2029-03-19', 5.75, 6, [['2023-03-19',7.6923], ['2023-09-19',7.6923], ['2024-03-19',7.6923], ['2024-09-19',7.6923], ['2025-03-19',7.6923], ['2025-09-19',7.6923], ['2026-03-19',7.6923], ['2026-09-19',7.6923], ['2027-03-19',7.6923], ['2027-09-19',7.6923], ['2028-03-19',7.6923], ['2028-09-19',7.6923], ['2029-03-19',7.6924]]),
   P('RND25', null, NY, 'Río Negro', 'USP7920RCL70', '2017-12-07', '2021-09-10', '2028-03-10', 6.875, 6, [['2024-03-10',11.1111], ['2024-09-10',11.1111], ['2025-03-10',11.1111], ['2025-09-10',11.1111], ['2026-03-10',11.1111], ['2026-09-10',11.1111], ['2027-03-10',11.1111], ['2027-09-10',11.1111], ['2028-03-10',11.1112]]),
   P('SA24D', 'S24DD', NY, 'Salta', 'USP8388TAB00', '2016-07-07', '2021-06-01', '2027-12-01', 8.5, 6, [['2023-06-01',5], ['2023-12-01',5], ['2024-06-01',7.5], ['2024-12-01',7.5], ['2025-06-01',12.5], ['2025-12-01',12.5], ['2026-06-01',12.5], ['2026-12-01',12.5], ['2027-06-01',12.5], ['2027-12-01',12.5]]),
   P('SJO35', 'SJO5D', NY, 'San Juan', 'USP84469AC23', '2026-10-01', '2027-04-01', '2035-10-01', 9.55, 6, [['2033-10-01',33], ['2034-10-01',33], ['2035-10-01',34]]),
@@ -2154,9 +2155,13 @@ function soberanosNuevos(lista){
 // Llegó lo común con bonosAR: se recalcula sólo si algo cambió. Antes de la primera carga de
 // bonos no hay nada que recalcular.
 let _comunPrevio = '';
+var _equivPrevio = '[]';
 async function aplicarBonosAR(){
   const d=DE_BONOSAR, k=JSON.stringify([d.liq, d.feriados, d.dolar, d.a3500]), cambio=k!==_comunPrevio;
   _comunPrevio=k;
+  // Cambió la base de Equivalencias: los precios se buscan con los símbolos nuevos.
+  const kEq=JSON.stringify(d.equiv||[]);
+  if(kEq!==_equivPrevio){ _equivPrevio=kEq; if(bonds.some(b=>b.loaded) && typeof fetchAll==='function') fetchAll(); }
   if(cambio) rebuildHolidaySet();
   if(!bonds.length) return;
   const faltan=soberanosNuevos(d.soberanos).some(s => !esOculto(s.ticker) && !bonds.some(b => b.ticker===s.ticker)
@@ -2493,16 +2498,16 @@ async function fetchAll(){
       if(t) mapSob[t]=it;
     });
 
+    _D912 = {corp:new Set(Object.keys(map)), sob:new Set(Object.keys(mapSob)), ts:Date.now()};
     let hits=0;
     bonds.forEach(b=>{
-      // ONs: YMCIO (pesos), YMCID (MEP), YMCIC (cable). Soberanos: GD30, GD30D, GD30C.
-      // Provincias: BA37D (pesos) y su símbolo de MEP, BA7DD; en cable, BA7DC.
+      // Los símbolos salen de simbolosDe: la base de Equivalencias de bonosAR y, si no está, la
+      // regla. Se buscan en su panel de data912 y, si no, en el otro.
       const fijo = b.soberano || b.provincia;
-      const m    = fijo ? mapSob : map;
-      const base = fijo ? b.ticker : b.ticker.slice(0,-1);
-      const itO  = fijo ? m[base] : m[base+'O'];
-      const itD  = !b.provincia ? m[base+'D'] : b.simMep ? m[b.simMep] : null;
-      const itC  = !b.provincia ? m[base+'C'] : b.simMep ? m[b.simMep.slice(0,-1)+'C'] : null;
+      const m    = fijo ? mapSob : map, otro = fijo ? map : mapSob;
+      const sim  = simbolosDe(b, DE_BONOSAR.equiv);
+      const busca= x => x ? (m[x] || otro[x] || null) : null;
+      const itO  = busca(sim.ars), itD = busca(sim.mep), itC = busca(sim.cable);
 
       // Volumen: se actualiza aunque el precio esté pisado a mano. Los DL operan sólo en pesos.
       if(b.moneda==='DL') calcVolumen(b, itO, null, null);
@@ -2778,6 +2783,34 @@ async function loadLastTraded(){
 // Ticker con el que el bono figura en market_ops y fci_tenencias: la especie en pesos. En
 // las ONs es la forma en O (YMCID → YMCIO); en los soberanos y las provincias, el ticker sin sufijo (GD30).
 function canonTk(b){ return (b.soberano||b.provincia) ? b.ticker : b.ticker.slice(0,-1)+'O'; }
+// Los símbolos de un bono en data912: en pesos, dólar MEP y cable. Manda la base de Equivalencias
+// de bonosAR (un campo cargado pisa la regla; vacío, vale la regla). La regla: ONs, la letra final
+// O / D / C (YMCIO, YMCID, YMCIC); soberanos, el ticker y el ticker con D y C (GD30, GD30D,
+// GD30C); provincias, el ticker y el símbolo MEP de su ficha, con la D final cambiada por C en
+// cable (BA37D, BA7DD, BA7DC).
+function simbolosDe(b, equiv){
+  const fijo=b.soberano||b.provincia, base=fijo ? b.ticker : b.ticker.slice(0,-1);
+  const regla = !fijo ? {ars:base+'O', mep:base+'D', cable:base+'C'}
+    : b.provincia ? {ars:b.ticker, mep:b.simMep||null, cable:b.simMep ? b.simMep.slice(0,-1)+'C' : null}
+    : {ars:b.ticker, mep:base+'D', cable:base+'C'};
+  const e=(equiv||[]).find(r => r && r.ticker===b.ticker);
+  return e ? {ars:e.ars||regla.ars, mep:e.mep||regla.mep, cable:e.cable||regla.cable, regla, enBase:true}
+           : {...regla, regla, enBase:false};
+}
+// Lo que lista data912 en la última actualización (ver fetchAll): para marcar en la base de
+// bonosAR qué símbolo no aparece.
+var _D912 = null;
+// Para la solapa Equivalencias de bonosAR: los bonos en dólares vigentes de esta página, con la
+// regla y si data912 lista el símbolo que se usa. Espera la primera carga de precios.
+async function simbolosParaBonosAR(){
+  for(let k=0; k<60 && !_D912; k++) await new Promise(r => setTimeout(r, 500));
+  const hoy=new Date().toISOString().slice(0,10), hay=x => !!x && !!_D912 && (_D912.corp.has(x) || _D912.sob.has(x));
+  return bonds.filter(b => b.moneda!=='DL' && b.venc && b.venc>=hoy).map(b => {
+    const s=simbolosDe(b, DE_BONOSAR.equiv);
+    return {ticker:b.ticker, tipo:b.soberano ? 'SOB' : b.provincia ? 'PROV' : 'ON', emisor:b.emisor||'',
+      regla:s.regla, hay:{ars:hay(s.ars), mep:hay(s.mep), cable:hay(s.cable)}};
+  }).sort((a,b) => a.ticker.localeCompare(b.ticker));
+}
 
 // Las carteras de los FCI nombran cada activo "COR USD Emisor Clase (TICKER)". Estos vienen sin
 // el ticker o con el ticker mal escrito: sin esta tabla el bono no aparece en ningún fondo.
