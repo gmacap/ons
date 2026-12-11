@@ -506,6 +506,7 @@ body.remote-only:not(.admin-mode) .hday-del {
 tr:hover .btn-del-bond{opacity:1;}
 .btn-del-bond:hover{color:var(--danger);}
 .mb-aviso-dl{font-size:var(--fs9);color:var(--warn);margin-top:4px;line-height:1.5;}
+.mb-nota-sim{font-size:var(--fs9);color:var(--text3);margin-top:4px;line-height:1.5;}
 .mb-ocultos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs10);color:var(--text3);margin-top:10px;}
 .mb-ocultos[hidden]{display:none;}
 .mb-oc{display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--border2);border-radius:3px;padding:2px 4px 2px 7px;font-family:var(--mono);}
@@ -1223,6 +1224,10 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
     <div class="modal-body">
       <div class="borr-fuente" id="mb-borr-info" hidden></div>
       <div class="modal-grid">
+        <!-- Tipo: ON corporativa, provincia o soberano. Los tres van a la tabla `bonds`; el sector
+             dice qué es cada uno (ver tipoDeCatalogo). -->
+        <div class="form-group"><label class="form-label" for="mb-tipo">Tipo</label>
+          <select class="form-select" id="mb-tipo" onchange="onMbTipoChange()"><option value="ON">ON corporativa</option><option value="PROV">Provincia</option><option value="SOB">Soberano</option></select></div>
         <div class="form-group"><label class="form-label" for="mb-ticker">Ticker * (exacto BYMA)</label><input class="form-input" id="mb-ticker" type="text" placeholder="NUEVO1"></div>
         <div class="form-group"><label class="form-label" for="mb-emisor-sel">Emisor *</label>
           <select class="form-select" id="mb-emisor-sel" onchange="onEmisorSelChange(this.value)"></select>
@@ -1231,6 +1236,9 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
         <div class="form-group"><label class="form-label" for="mb-moneda">Moneda</label>
           <select class="form-select" id="mb-moneda" onchange="onMbMonedaChange()"><option>USD</option><option>DL</option><option>ARS</option><option>CER</option></select>
           <div class="mb-aviso-dl" id="mb-aviso-dl" hidden>Los dollar linked se ven en Crédito $ de bonosAR: cargalos con el "+ Nuevo bono" de allá. Acá quedarían ocultos.</div></div>
+        <div class="form-group" id="mb-sim-wrap" hidden><label class="form-label" for="mb-sim-mep">Símbolo en MEP (data912)</label>
+          <input class="form-input" id="mb-sim-mep" type="text" placeholder="BA7DD">
+          <div class="mb-nota-sim">El de dólar MEP en data912, si cotiza. Vacío: precio en pesos o a mano.</div></div>
         <!-- Legislación y jurisdicción de pago: características del bono.
              En DL siempre Argentina/Argentina (se bloquean automáticamente). -->
         <div class="form-group"><label class="form-label" for="mb-leg">Legislación</label>
@@ -1273,7 +1281,7 @@ if(EN_BONOSAR) window.parent.postMessage({ons:'lista'}, '*');
         <div id="mb-call-rows" class="mb-call-rows"></div>
         <div><button type="button" class="btn-sm add" onclick="addMbCallRow()">+ Agregar condición</button></div>
       </div>
-      <p class="modal-note">* obligatorios. Si amortiza en cuotas, cargá el cronograma acá: el generador arma cuotas iguales y lo que falte para el 100% se paga al vencimiento.</p>
+      <p class="modal-note">* obligatorios. Si amortiza en cuotas, cargá el cronograma acá: el generador arma cuotas iguales y lo que falte para el 100% se paga al vencimiento. En provincias y soberanos el ticker es el de pesos (BA37D, GD35) y las cuotas van en % del VN original, también las ya pagadas.</p>
       <div class="mb-ocultos" id="mb-ocultos" hidden></div>
     </div>
     <div class="modal-foot">
@@ -1612,6 +1620,7 @@ const Catalog = (() => {
   let client = null;
   let session = null;
   let _hasCallSched = false;   // ¿existe la columna call_sched en la tabla? (se detecta en loadAll)
+  let _hasSimMep = false;      // ¿existe la columna sim_mep (símbolo MEP de las provincias)? (bonds_sim_mep.sql)
   let _hasSubsector = false;   // ¿existe issuer_ratings.subsector? (se detecta en loadRatings)
   const listeners = { auth:[], change:[] };
 
@@ -1626,7 +1635,7 @@ const Catalog = (() => {
   }
 
   function rowToBond(r){
-    return {
+    return tipoDeCatalogo({
       ticker: r.ticker,
       emisor: r.emisor,
       sector: r.sector==='Energía (otros)' ? 'Energía' : r.sector,   // sector dado de baja
@@ -1646,8 +1655,9 @@ const Catalog = (() => {
       valor_residual: parseFloat(r.valor_residual)||1,
       amortSched: Array.isArray(r.amort_sched) ? r.amort_sched : [],
       callSched: Array.isArray(r.call_sched) ? r.call_sched : [],
-      isin: r.isin || ''
-    };
+      isin: r.isin || '',
+      simMep: r.sim_mep || null
+    });
   }
   function bondToRow(b){
     const numOrNull = v => (v==null||v==='')?null:parseFloat(v);
@@ -1677,6 +1687,7 @@ const Catalog = (() => {
   function bondToRowFull(b){
     const row = bondToRow(b);
     if(_hasCallSched) row.call_sched = b.callSched || [];   // sólo si la columna existe (deploy no-bloqueante)
+    if(_hasSimMep) row.sim_mep = b.simMep || null;
     return row;
   }
 
@@ -1687,7 +1698,7 @@ const Catalog = (() => {
     try {
       const { data, error } = await client.from('bonds').select('*').order('ticker');
       if(error){ console.error('[Catalog] loadAll error:', error); throw error; }
-      if(data && data.length) _hasCallSched = ('call_sched' in data[0]);   // detectar columna del call
+      if(data && data.length){ _hasCallSched = ('call_sched' in data[0]); _hasSimMep = ('sim_mep' in data[0]); }   // columnas opcionales
       return (data||[]).map(rowToBond);
     } catch(e){
       console.warn('[Catalog] fallback a BASE_META por error:', e?.message);
@@ -1831,7 +1842,7 @@ const Catalog = (() => {
     isRemote, init, loadAll, upsert, remove,
     loadRatings, upsertRating, hasSubsector:()=>_hasSubsector,
     loadFeriados, addFeriadoRemote, deleteFeriadoRemote,
-    loadOcultos, ocultar, mostrar,
+    loadOcultos, ocultar, mostrar, tieneSimMep: () => _hasSimMep,
     login, logout, isLoggedIn, currentEmail,
     onAuthChange, onCatalogChange, db
   };
@@ -2121,6 +2132,15 @@ function fichaProvincia(o){
     moneda:'USD', valor_residual:1, callSched:[], provincia:true, ...o,
     amort: amortSched.length ? 'cuotas' : 'bullet', amortSched};
 }
+// Provincias y soberanos cargados con "+ Nuevo bono": van a la tabla `bonds` como las ONs y el
+// sector dice qué son. `deCatalogo` los separa de los de SOBERANOS y PROVINCIAS: éstos se
+// editan y se borran como cualquier bono de la tabla. Si el ticker también está en el código,
+// manda el de la tabla (reloadCatalog).
+function tipoDeCatalogo(b){
+  if(b.sector==='Provincias') return {...b, provincia:true, deCatalogo:true};
+  if(b.sector==='Soberano') return {...b, soberano:true, emisor:b.emisor||'Tesoro Nacional', deCatalogo:true};
+  return b;
+}
 // Los bonos y letras del Tesoro que están en bonosAR y todavía no en SOBERANOS. Así los nuevos
 // aparecen solos: se cargan una vez, allá.
 function soberanosNuevos(lista){
@@ -2212,7 +2232,8 @@ async function reloadCatalog(opts){
   const [catalog, ocultos] = await Promise.all([Catalog.loadAll(), Catalog.loadOcultos()]);
   OCULTOS = ocultos;
   const today = new Date(); today.setHours(0,0,0,0);
-  const fijos = [...SOBERANOS, ...soberanosNuevos(DE_BONOSAR.soberanos), ...PROVINCIAS].filter(m => !esOculto(m.ticker));
+  const enTabla = new Set(catalog.map(b => b.ticker));   // un ticker cargado en la tabla pisa al del código
+  const fijos = [...SOBERANOS, ...soberanosNuevos(DE_BONOSAR.soberanos), ...PROVINCIAS].filter(m => !esOculto(m.ticker) && !enTabla.has(m.ticker));
   bonds = catalog.concat(fijos)   // no están en Supabase (ver SOBERANOS y PROVINCIAS); sin los que el admin sacó
     .map(m => ({
       ticker: m.ticker, ...m,
@@ -3873,7 +3894,7 @@ function render(){
 
     // ── Build tds in COL_DEFS order ───────────────────────────────────────────
     const cells={
-      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${(b.soberano||b.provincia)?`<button class="btn-del-bond" title="Sacarlo de la lista (admin)" onclick="event.stopPropagation();ocultarFijo('${b.ticker}')">✕</button>`:`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
+      ticker:   `<div class="tk-n" style="display:flex;align-items:center;gap:3px;">${b.ticker}${b.isUserBond?`<span class="user-bond-dot" title="Bono propio"></span>`:''}${((b.soberano||b.provincia)&&!b.deCatalogo)?`<button class="btn-del-bond" title="Sacarlo de la lista (admin)" onclick="event.stopPropagation();ocultarFijo('${b.ticker}')">✕</button>`:`<button class="btn-del-bond" title="Eliminar bono" onclick="event.stopPropagation();deleteUserBond('${b.ticker}')">✕</button>`}</div>`,
       emisor:   `<span style="color:var(--text2);font-size:var(--fs11)">${b.emisor}</span>`,
       sector:   `<span class="badge ${sc}">${b.sector}</span>`,
       subsector:`<span style="color:var(--text2);font-size:var(--fs10)">${b.subsector||'—'}</span>`,
@@ -5401,7 +5422,7 @@ function openPanel(bond) {
     sub.textContent = bond.ticker + ' · ' + bond.sector + ' · ' + bond.moneda
       + (bond.circ!=null ? ' · US$ ' + fmtCirc(bond.circ) + ' en circulación' : '');
     sub.title = bond.circ!=null ? circTitle(bond.circInfo) : ''; }
-  document.getElementById('calc-panel').classList.toggle('soberano', !!(bond.soberano||bond.provincia));
+  document.getElementById('calc-panel').classList.toggle('soberano', !!((bond.soberano||bond.provincia) && !bond.deCatalogo));
   pintarTramosCupon(bond);
   // Bono sin bid/offer: mostrar la última operación (fecha · precio · tasa)
   showLastOp(bond);
@@ -6014,6 +6035,8 @@ function openAddModal(){
   document.getElementById('modal-bond-title').textContent='Agregar nuevo bono';
   ['mb-ticker','mb-cupon'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('mb-moneda').value='USD';
+  document.getElementById('mb-tipo').value='ON';
+  document.getElementById('mb-sim-mep').value='';
   pintarOcultos();
   document.getElementById('mb-callable').value='No';
   setMbCallRows([]);
@@ -6021,18 +6044,33 @@ function openAddModal(){
   document.getElementById('mb-gen-fecha').value='';
   setMbAmortRows([]);
   document.getElementById('mb-venc').value='';
-  document.getElementById('mb-emisor-new').style.display='none';
   document.getElementById('mb-emisor-new').value='';
-  // Poblar select de emisores desde bonds actuales
-  const sel=document.getElementById('mb-emisor-sel');
-  const emisores=[...new Set(bonds.map(b=>b.emisor).filter(Boolean))].sort();
-  sel.innerHTML=`<option value="">— Seleccioná emisor —</option>`
-    +emisores.map(e=>`<option value="${escA(e)}">${e}</option>`).join('')
-    +`<option value="__new__">➕ Nuevo emisor…</option>`;
+  onMbTipoChange();   // emisores del tipo elegido (arranca en ON)
   onMbMonedaChange(); // aplicar regla DL→Argentina según la moneda seleccionada
   document.getElementById('modal-bond').classList.add('open');
 }
 
+// Tipo del bono nuevo: cambia la lista de emisores, el ejemplo de ticker y, en provincias y
+// soberanos, la base (30/360 sin ajuste, como los de SOBERANOS y PROVINCIAS).
+function onMbTipoChange(){
+  const t=document.getElementById('mb-tipo').value;
+  document.getElementById('mb-sim-wrap').hidden = t!=='PROV';
+  document.getElementById('mb-ticker').placeholder = t==='PROV' ? 'BA37D' : t==='SOB' ? 'GD35' : 'NUEVO1';
+  const sel=document.getElementById('mb-emisor-sel');
+  document.getElementById('mb-emisor-new').style.display='none';
+  if(t==='SOB'){
+    sel.innerHTML='<option value="Tesoro Nacional">Tesoro Nacional</option>'; sel.disabled=true;
+  } else {
+    sel.disabled=false;
+    const de = b => t==='PROV' ? b.provincia : !b.soberano && !b.provincia;
+    const emisores=[...new Set(bonds.filter(de).map(b=>b.emisor).filter(Boolean))].sort();
+    const q = t==='PROV' ? ['provincia','Nueva provincia…'] : ['emisor','Nuevo emisor…'];
+    sel.innerHTML=`<option value="">— Seleccioná ${q[0]} —</option>`
+      +emisores.map(e=>`<option value="${escA(e)}">${e}</option>`).join('')
+      +`<option value="__new__">➕ ${q[1]}</option>`;
+  }
+  if(t!=='ON'){ document.getElementById('mb-base-dias').value='30_360'; document.getElementById('mb-devengo').value='teorico'; }
+}
 function onEmisorSelChange(v){
   const inp=document.getElementById('mb-emisor-new');
   if(v==='__new__'){inp.style.display='block';inp.focus();}
@@ -6195,8 +6233,9 @@ function pintarOcultos(){
 // null si faltan los obligatorios.
 function leerFichaBono(){
   const tk=(document.getElementById('mb-ticker').value||'').trim().toUpperCase();
+  const tipo=document.getElementById('mb-tipo')?.value||'ON';
   const selVal=document.getElementById('mb-emisor-sel').value;
-  const em=(selVal==='__new__'
+  const em=(tipo==='SOB' ? 'Tesoro Nacional' : selVal==='__new__'
     ? document.getElementById('mb-emisor-new').value.trim()
     : selVal).trim();
   const vc=document.getElementById('mb-venc').value;
@@ -6204,7 +6243,10 @@ function leerFichaBono(){
   const callable=document.getElementById('mb-callable').value;
   return {
     ticker:tk, emisor:em,
-    sector:(RATINGS[normEmisor(em)]||{}).sector||'',  // sector es propiedad del emisor (editable en el modal de ratings)
+    // ON: el sector es del emisor (editable en el modal de ratings). Provincia y soberano: el
+    // sector dice qué son (tipoDeCatalogo).
+    sector: tipo==='PROV' ? 'Provincias' : tipo==='SOB' ? 'Soberano' : (RATINGS[normEmisor(em)]||{}).sector||'',
+    ...(tipo==='PROV' ? {simMep:(document.getElementById('mb-sim-mep').value||'').trim().toUpperCase()||null} : {}),
     moneda:document.getElementById('mb-moneda').value,
     leg:document.getElementById('mb-leg').value,
     jur:document.getElementById('mb-jur').value,
@@ -6239,12 +6281,14 @@ function amortValida(nb){
 async function guardarEnCatalogo(nb){
   const tk=nb.ticker;
   if(bonds.find(b=>b.ticker===tk)){if(!confirm(`El ticker ${tk} ya existe. ¿Sobreescribir?`))return false;bonds=bonds.filter(b=>b.ticker!==tk);}
-  const newBond={
+  const newBond=tipoDeCatalogo({
     ...nb,
     precio:null,prevPrecio:null,vp:null,tir:null,tna:null,dur:null,
     vol:null,bid:null,ask:null,open:null,loaded:false,
     isUserBond:true
-  };
+  });
+  if(nb.simMep && Catalog.isRemote && !Catalog.tieneSimMep())
+    showWarn(`El símbolo MEP de ${tk} no se guarda hasta crear la columna sim_mep: correr bonds_sim_mep.sql en Supabase.`);
   bonds.push(newBond);
   userBondTickers.add(tk);
   saveUserBondTickers();
@@ -6967,7 +7011,7 @@ async function saveBondChanges(){
   if(!ACTIVE_TK)return;
   const b=bonds.find(x=>x.ticker===ACTIVE_TK);
   if(!b){return;}
-  if(b.soberano||b.provincia){ exitEditMode(); return; }   // condiciones fijas: no van a la tabla de ONs
+  if((b.soberano||b.provincia) && !b.deCatalogo){ exitEditMode(); return; }   // condiciones fijas (código): no van a la tabla
   // Leer todos los campos del formulario y actualizar el bond object
   b.emisor        = document.getElementById('fi-emisor').value.trim()||b.emisor;
   b.fecha_emision = document.getElementById('fi-emision').value||b.fecha_emision||'';

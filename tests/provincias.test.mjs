@@ -120,6 +120,20 @@ test('esDelTipo: las provincias van sólo en PROV y los dollar linked en ninguna
   assert.deepEqual(['HD', 'DL', 'SOB', 'PROV'].map(t => B.esDelTipo(ondl, t)), [false, false, false, false]);
 });
 
+// "+ Nuevo bono" con tipo Provincia o Soberano: va a la tabla `bonds` y el sector dice qué es.
+test('tipoDeCatalogo: el sector de la tabla marca provincias y soberanos', () => {
+  const p = B.tipoDeCatalogo({ ticker: 'XX35', sector: 'Provincias', moneda: 'USD', emisor: 'Chubut', simMep: 'XX5DD' });
+  const s = B.tipoDeCatalogo({ ticker: 'GD99', sector: 'Soberano', moneda: 'USD', emisor: '' });
+  const o = B.tipoDeCatalogo({ ticker: 'YMCID', sector: 'Energía', moneda: 'USD' });
+  assert.ok(p.provincia && p.deCatalogo && !p.soberano && p.simMep === 'XX5DD');
+  assert.ok(s.soberano && s.deCatalogo && !s.provincia && s.emisor === 'Tesoro Nacional');
+  assert.ok(!o.provincia && !o.soberano && !o.deCatalogo);
+  assert.deepEqual(['HD', 'SOB', 'PROV'].map(t => B.esDelTipo(p, t)), [false, false, true]);
+  assert.deepEqual(['HD', 'SOB', 'PROV'].map(t => B.esDelTipo(s, t)), [false, true, false]);
+  assert.deepEqual(['HD', 'SOB', 'PROV'].map(t => B.esDelTipo(o, t)), [true, false, false]);
+  assert.equal(B.canonTk(p), 'XX35');
+});
+
 test('canonTk: la provincia queda con su ticker', () => {
   assert.equal(B.canonTk(prov('BA37D')), 'BA37D');
   assert.equal(B.canonTk(prov('CO32')), 'CO32');
