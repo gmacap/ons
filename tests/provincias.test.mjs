@@ -38,7 +38,7 @@ const RESIDUAL = {
   BDC33: 100, BDC36: 100, PBN27: 100, PBN28: 100, PBN29: 100, PBN30: 100,
   BA37D: 86.04, BB37D: 100, BC37D: 100, CO24D: 25, CO27D: 100, CO32: 100, CO35: 100,
   ERF25: 36, ERM33: 100, PMM29: 38.46, RND25: 33.33, SA24D: 25, SJO35: 100, SF27D: 33.34,
-  SFD34: 100, TFU27: 69, CH24D: 33.33, PU2N0: 84.21, PUN30: 66.67, PUA36: 100,
+  SFD34: 100, TFU27: 33.81, CH24D: 33.33, PU2N0: 84.21, PUN30: 66.67, PUA36: 100,
   NDT25: 53.85, NDT11: 39.08, NDG34: 100,
 };
 
@@ -68,6 +68,18 @@ test('el flujo que queda devuelve exactamente el residual', () => {
     const resto = cronograma(tk).filter(x => iso(x.fecha) > '2026-12-10').reduce((s, x) => s + x.amort, 0);
     casi(resto, RESIDUAL[tk], 0.006);
   }
+});
+
+// TFU27: las cuotas del canje (USD 3,92M / 4,9M / 5,39M) son sobre los USD 200M originales,
+// no sobre los 98M que quedaban: cada 100 de VN original, 1,96 / 2,45 / 2,695.
+test('TFU27: cuotas y cupón sobre el VN original', () => {
+  const cf = cronograma('TFU27');
+  casi(flujo(cf, '2027-01-21').amort, 2.45);
+  casi(flujo(cf, '2027-01-21').interes, 0.0895 / 4 * 33.81, 2e-3);
+  casi(flujo(cf, '2030-01-21').amort, 2.695);
+  // En dólares: el servicio de 2026 sobre 200M da los USD 25,7M publicados.
+  const usd2026 = cf.filter(x => iso(x.fecha).startsWith('2026')).reduce((s, x) => s + x.total, 0) * 2;
+  casi(usd2026, 25.75, 0.05);
 });
 
 test('cupones sobre el capital que queda', () => {
