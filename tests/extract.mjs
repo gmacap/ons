@@ -15,9 +15,9 @@ import { dirname, join } from 'node:path';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const INDEX = join(AQUI, '..', 'index.html');
 
-/** Recorta `function nombre(...){...}` contando llaves hasta balancear. */
+/** Recorta `function nombre(...){...}` (o `async function`) contando llaves hasta balancear. */
 function func(src, nombre) {
-  const m = new RegExp('^function ' + nombre + '\\s*\\(', 'm').exec(src);
+  const m = new RegExp('^(?:async )?function ' + nombre + '\\s*\\(', 'm').exec(src);
   if (!m) throw new Error(`extract: no encontré la función ${nombre}() en index.html`);
   let i = src.indexOf('{', m.index);
   if (i < 0) throw new Error(`extract: ${nombre}() sin cuerpo`);
@@ -82,6 +82,8 @@ const EXPORTA = [
   'mesesPorAnio', 'estadoAnio', 'resumenMeses', 'ordenRatings', 'tickerFci', 'filtroTenencias',
   // datos para bonosAR y de bonosAR
   'precioPorRueda', 'tasasAl', 'cierrePrevio', 'soberanosNuevos', 'setDeBonosAR', 'liquidacion', 'dolarProy', 'tirEnPesos', 'agendaONs', 'canonTk', 'simbolosDe',
+  // Monitor NY de bonosAR
+  'monitorParaBonosAR', 'setBonds', 'calcCC',
 ];
 
 export async function cargar() {
@@ -154,6 +156,11 @@ export async function cargar() {
     'let DE_BONOSAR = {liq:null, dolar:[]};',
     'function setDeBonosAR(d){ DE_BONOSAR = d; }',
     ...['nextBusinessDay', 'precioPorRueda', 'tasasAl', 'cierrePrevio', 'liquidacion', 'dolarProy', 'tirEnPesos', 'canonTk', 'simbolosDe', 'agendaONs'].map(n => func(src, n)),
+    // Monitor NY: el catálogo de la página se pone a mano y el cronograma se arma sin el caché.
+    'let bonds = []; const _D912 = {corp:new Set(), sob:new Set()};',
+    'function setBonds(x){ bonds = x; }',
+    ...['generateCashflows', 'calcCC', 'buildCFEntry', 'monitorParaBonosAR'].map(n => func(src, n)),
+    'function cfEntry(b){ return b && b.venc ? buildCFEntry(b, "") : null; }',
     `export { ${EXPORTA.join(', ')}, YTC_DIAS_CORTO };`,
   ];
   const mod = partes.join('\n\n');

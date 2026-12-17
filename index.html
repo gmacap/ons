@@ -634,6 +634,7 @@ window.addEventListener('message', async e=>{
   }
   if(d.ons==='boton') document.querySelectorAll('header .hdr-btn')[d.i].click();
   const pedido={historia:()=>historiaPrecios(d.tickers), rueda:()=>curvaDeRueda(d.fecha), simbolos:()=>simbolosParaBonosAR(),
+    monitor:()=>monitorParaBonosAR(d.liq),
     // Escribe en la base con la sesión de acá: sólo si lo pide bonosAR, que está en esta misma dirección
     feriado:async()=>{ const err=e.origin===location.origin ? await guardarFeriado(d.fecha,d.alta) : 'origen desconocido';
                        if(err) throw new Error(err); return true; }}[d.ons];
@@ -2609,6 +2610,7 @@ async function fetchAll(){
 //   {ons:'historia', id, tickers}    el precio de cada rueda de esos bonos
 //   {ons:'rueda', id, fecha}         el precio, la TIR y la duration de las que operaron ese día
 //   {ons:'feriado', id, fecha, alta} agrega o saca un feriado de la base
+//   {ons:'monitor', id, liq}         provincias y ONs de ley Nueva York para el Monitor NY
 
 // Todos los pagos de un bono desde la emisión, cada 100 de VN: [fecha, monto]
 function flujosDe(b){
@@ -2810,6 +2812,37 @@ async function simbolosParaBonosAR(){
     return {ticker:b.ticker, tipo:b.soberano ? 'SOB' : b.provincia ? 'PROV' : 'ON', emisor:b.emisor||'',
       regla:s.regla, hay:{ars:hay(s.ars), mep:hay(s.mep), cable:hay(s.cable)}};
   }).sort((a,b) => a.ticker.localeCompare(b.ticker));
+}
+
+// Para el Monitor NY de bonosAR: las provincias y las ONs de ley Nueva York en dólares, con lo
+// que hace falta para llevar cada precio a limpio por cada 100 de residual, como cotizan en
+// Nueva York, a la liquidación `liq` (ISO; la de 24 hs, que es la de los precios de data912):
+// los símbolos de data912, el saldo (% del VN original que queda), el corrido cada 100 de
+// residual y los pagos que quedan cada 100 de VN original, para la TIR. Las cuentas son las de
+// la calculadora: el mismo cronograma (buildSchedule) y el mismo corrido (calcCC). Espera la
+// primera carga de precios, como simbolosParaBonosAR.
+async function monitorParaBonosAR(liq){
+  for(let k=0; k<60 && !_D912; k++) await new Promise(r => setTimeout(r, 500));
+  const sett=/^\d{4}-\d{2}-\d{2}$/.test(liq||'') ? new Date(liq+'T00:00:00') : liquidacion(), iso=dkey(sett);
+  const out=[];
+  bonds.forEach(b => {
+    if(b.leg!=='Nueva York' || b.soberano || b.moneda==='DL' || !b.venc || b.venc<=iso) return;
+    try{
+      const e=cfEntry(b);
+      if(!e || !e.args) return;
+      const [emD, iiD, vd, cup, per, base, am, dev]=e.args;
+      const cf=applySettlement(generateCashflows(emD, iiD, vd, cup, per, base, am, 0, dev), sett).filter(x => x.dias>0);
+      // El capital del primer pago que queda es el que está vigente a la liquidación
+      const saldo=cf.length ? cf[0].capital : 0;
+      if(!(saldo>0)) return;
+      const s=simbolosDe(b, DE_BONOSAR.equiv);
+      out.push({ticker:canonTk(b), tipo:b.provincia ? 'PROV' : 'ON', emisor:b.emisor||'', venc:b.venc,
+        simbolos:{ars:s.ars||null, mep:s.mep||null, cable:s.cable||null}, saldo,
+        corrido:+(calcCC(cf, cup, per, base, sett)/saldo*100).toFixed(6),
+        flujos:cf.map(x => [dkey(x.fecha), +x.total.toFixed(6)])});
+    }catch(err){ console.warn('[monitor]', b.ticker, err.message); }
+  });
+  return out.sort((a, b) => a.ticker.localeCompare(b.ticker));
 }
 
 // Las carteras de los FCI nombran cada activo "COR USD Emisor Clase (TICKER)". Estos vienen sin
